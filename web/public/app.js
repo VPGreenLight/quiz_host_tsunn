@@ -1504,7 +1504,12 @@
             };
           }
           state.admin.editingQuestion = null;
-          showToast('success', `Đã cập nhật Câu ${eq.num}.`);
+          showToast(
+            'success',
+            res.fileSynced
+              ? `Đã cập nhật Câu ${eq.num} (đồng bộ cả DB và file .md).`
+              : `Đã cập nhật Câu ${eq.num} trong DB.`
+          );
         } catch (err) {
           showToast('error', err.message);
         }

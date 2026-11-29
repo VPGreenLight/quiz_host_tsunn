@@ -118,6 +118,213 @@ function getLsd270Chapter(num: number): { index: number; title: string } {
   return { index: 0, title: 'Chương mở đầu' };
 }
 
+export interface UpdateQuestionMarkdownInput {
+  filename?: string;
+  slug?: string;
+  naturalKey: string;
+  stemMd: string;
+  options: QuizOption[];
+  correctOptionIds: string[];
+  refMd: string;
+}
+
+export interface UpdateQuestionMarkdownResult {
+  updated: boolean;
+  content: string;
+  contentHash: string;
+}
+
+export function updateQuestionInMarkdown(
+  rawContent: string,
+  input: UpdateQuestionMarkdownInput
+): UpdateQuestionMarkdownResult {
+  const eol = rawContent.includes('\r\n') ? '\r\n' : '\n';
+  const hasBom = rawContent.startsWith('\uFEFF');
+  const normalized = rawContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+  let bodyStartOffset = 0;
+  if (normalized.startsWith('---\n')) {
+    const endIdx = normalized.indexOf('\n---\n', 4);
+    if (endIdx !== -1) {
+      bodyStartOffset = endIdx + 5;
+    }
+  }
+
+  const prefixText = normalized.slice(0, bodyStartOffset);
+  const body = normalized.slice(bodyStartOffset);
+  const lines = body.split('\n');
+
+  const fallbackName = input.filename
+    ? input.filename.replace(/\.md$/i, '')
+    : 'bo-de-quiz';
+  const slug = input.slug || toSlug(fallbackName);
+  const parsed = parseQuizMarkdown(normalized, {
+    filename: input.filename,
+    slug,
+  });
+
+  // Locate each ### Câu block's line boundaries in `lines`
+  interface BlockSpan {
+    startLine: number;
+    endLine: number;
+    num: number;
+    chapterIndex: number;
+  }
+
+  const spans: BlockSpan[] = [];
+  let hasExplicitH2 = false;
+  let currentChapterIndex = 0;
+  let explicitChapterCount = 0;
+  let activeSpan: { startLine: number; num: number; chapterIndex: number } | null =
+    null;
+  let inCodeFence = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/^```/.test(trimmed)) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+
+    if (/^##\s+(.+)$/.test(trimmed)) {
+      if (activeSpan) {
+        spans.push({ ...activeSpan, endLine: i });
+        activeSpan = null;
+      }
+      hasExplicitH2 = true;
+      explicitChapterCount += 1;
+      currentChapterIndex = explicitChapterCount;
+      continue;
+    }
+
+    const h3Match = trimmed.match(/^###\s+Câu\s+(\d+)(?:\s*\(#(\d+)\))?.*$/i);
+    if (h3Match) {
+      if (activeSpan) {
+        spans.push({ ...activeSpan, endLine: i });
+      }
+      activeSpan = {
+        startLine: i,
+        num: Number.parseInt(h3Match[1], 10),
+        chapterIndex: currentChapterIndex,
+      };
+    }
+  }
+
+  if (activeSpan) {
+    spans.push({ ...activeSpan, endLine: lines.length });
+  }
+
+  const isLsd270Special =
+    !hasExplicitH2 &&
+    (slug.includes('270-cau-lich-su-dang') ||
+      (spans.length === 270 && parsed.title.toLowerCase().includes('270')));
+
+  const naturalKeyCounts = new Map<string, number>();
+  let targetSpan: BlockSpan | null = null;
+
+  for (const sp of spans) {
+    let chIndex = sp.chapterIndex;
+    if (isLsd270Special) {
+      chIndex = getLsd270Chapter(sp.num).index;
+    } else if (!hasExplicitH2) {
+      chIndex = 0;
+    }
+    const baseNatKey = `ch${chIndex}_q${sp.num}`;
+    const occ = (naturalKeyCounts.get(baseNatKey) ?? 0) + 1;
+    naturalKeyCounts.set(baseNatKey, occ);
+    const natKey = occ === 1 ? baseNatKey : `${baseNatKey}_v${occ}`;
+
+    if (natKey === input.naturalKey) {
+      targetSpan = sp;
+      break;
+    }
+  }
+
+  if (!targetSpan) {
+    return {
+      updated: false,
+      content: rawContent,
+      contentHash: sha256(normalized),
+    };
+  }
+
+  const correctSet = new Set(input.correctOptionIds);
+  const correctOpts = input.options.filter((o) => correctSet.has(o.id));
+  const correctKeysStr = correctOpts.map((o) => o.origKey).join(', ');
+
+  const optLines = input.options.map((o) => {
+    if (correctSet.has(o.id)) {
+      return !o.textMd.includes('**')
+        ? `- **${o.origKey}. ${o.textMd}**`
+        : `- **${o.origKey}.** ${o.textMd}`;
+    }
+    return `- ${o.origKey}. ${o.textMd}`;
+  });
+
+  const answerSummary =
+    correctOpts.length === 1
+      ? `> **Đáp án đúng:** **${correctOpts[0].origKey}.** ${correctOpts[0].textMd}`
+      : `> **Đáp án đúng:** **${correctKeysStr}.**`;
+
+  const refLines: string[] = [];
+  const trimmedRef = input.refMd.trim();
+  if (trimmedRef) {
+    const splitRef = trimmedRef.split('\n');
+    refLines.push(`> *Căn cứ:* ${splitRef[0]}`);
+    for (let r = 1; r < splitRef.length; r++) {
+      refLines.push(`> ${splitRef[r]}`);
+    }
+  }
+
+  // Preserve trailing separator line (`---`) if the original block ended with one
+  const origBlockLines = lines.slice(targetSpan.startLine, targetSpan.endLine);
+  let hasTrailingHr = false;
+  for (let idx = origBlockLines.length - 1; idx >= 1; idx--) {
+    const t = origBlockLines[idx].trim();
+    if (t === '') continue;
+    if (t === '---') hasTrailingHr = true;
+    break;
+  }
+
+  const replacementBlock: string[] = [
+    lines[targetSpan.startLine],
+    '',
+    input.stemMd.trim(),
+    '',
+    ...optLines,
+    '',
+    answerSummary,
+    ...refLines,
+    ...(hasTrailingHr ? ['', '---'] : []),
+    '',
+  ];
+
+  const updatedLines = [
+    ...lines.slice(0, targetSpan.startLine),
+    ...replacementBlock,
+    ...lines.slice(targetSpan.endLine),
+  ];
+
+  // Ensure file ends with a single trailing newline if original had one and didn't add extra
+  let updatedNormalized = prefixText + updatedLines.join('\n');
+  if (normalized.endsWith('\n') && !updatedNormalized.endsWith('\n')) {
+    updatedNormalized += '\n';
+  } else if (updatedNormalized.endsWith('\n\n') && !normalized.endsWith('\n\n')) {
+    updatedNormalized = updatedNormalized.slice(0, -1);
+  }
+
+  const finalContent =
+    (hasBom ? '\uFEFF' : '') +
+    (eol === '\r\n' ? updatedNormalized.replace(/\n/g, '\r\n') : updatedNormalized);
+
+  return {
+    updated: true,
+    content: finalContent,
+    contentHash: sha256(updatedNormalized),
+  };
+}
+
 export function parseQuizMarkdown(
   rawContent: string,
   opts: ParseMarkdownOptions = {}

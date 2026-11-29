@@ -429,13 +429,47 @@ Lệnh nào dùng để lọc kết quả sau khi GROUP BY?
     const patchRes = await fetch(`${ctx.baseUrl}/api/admin/questions/${qId}`, {
       method: 'PATCH',
       headers: authHeaders,
-      body: JSON.stringify({ refMd: 'Đã cập nhật căn cứ mới.' }),
+      body: JSON.stringify({
+        stemMd: 'Lệnh SQL nào lọc nhóm sau khi GROUP BY?',
+        correctOptionIds: ['opt_C'],
+        refMd: 'Đã cập nhật căn cứ mới.',
+      }),
     });
     assert.equal(patchRes.status, 200);
     const patchData = (await patchRes.json()) as {
-      question: { refMd: string };
+      fileSynced: boolean;
+      question: {
+        stemMd: string;
+        correctOptionIds: string[];
+        refMd: string;
+      };
     };
+    assert.equal(patchData.fileSynced, true);
+    assert.equal(patchData.question.stemMd, 'Lệnh SQL nào lọc nhóm sau khi GROUP BY?');
+    assert.deepEqual(patchData.question.correctOptionIds, ['opt_C']);
     assert.equal(patchData.question.refMd, 'Đã cập nhật căn cứ mới.');
+
+    const updatedMd = fs.readFileSync(
+      path.join(ctx.tmpQuizDoc, 'Cơ sở dữ liệu', 'sql-co-ban.md'),
+      'utf8'
+    );
+    assert.match(updatedMd, /Lệnh SQL nào lọc nhóm sau khi GROUP BY\?/);
+    assert.match(updatedMd, /- \*\*C\. ORDER BY\*\*/);
+    assert.match(updatedMd, /> \*\*Đáp án đúng:\*\* \*\*C\.\*\* ORDER BY/);
+    assert.match(updatedMd, /> \*Căn cứ:\* Đã cập nhật căn cứ mới\./);
+
+    // Chạy lại sync phải nhận diện là unchanged (không ghi đè ngược)
+    const syncRes = await fetch(`${ctx.baseUrl}/api/admin/sync`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(syncRes.status, 200);
+    const syncReport = (await syncRes.json()) as {
+      quizzesUnchanged: number;
+      quizzesUpdated: number;
+    };
+    assert.equal(syncReport.quizzesUnchanged, 1);
+    assert.equal(syncReport.quizzesUpdated, 0);
   } finally {
     await ctx.cleanup();
   }

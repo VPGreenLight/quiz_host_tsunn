@@ -13,7 +13,10 @@ import {
   PROJECT_ROOT,
   verifyPassword,
 } from './db/connection.ts';
-import { parseQuizMarkdown } from './parser/markdownParser.ts';
+import {
+  parseQuizMarkdown,
+  updateQuestionInMarkdown,
+} from './parser/markdownParser.ts';
 import {
   clearUserHistory,
   createSession,
@@ -410,15 +413,28 @@ export function createAppServer(options: AppServerOptions): http.Server {
           const questionId = Number(patchQuestionMatch[1]);
           const existing = db
             .prepare(
-              'SELECT id, stem_md, options_json, correct_option_ids_json, ref_md FROM questions WHERE id = ?'
+              `SELECT
+                 q.id, q.quiz_id, q.num, q.natural_key,
+                 q.stem_md, q.options_json, q.correct_option_ids_json, q.ref_md,
+                 qz.slug AS quiz_slug, qz.source_path, s.name AS subject_name
+               FROM questions q
+               JOIN quizzes qz ON qz.id = q.quiz_id
+               JOIN subjects s ON s.id = qz.subject_id
+               WHERE q.id = ?`
             )
             .get(questionId) as
             | {
                 id: number;
+                quiz_id: number;
+                num: number;
+                natural_key: string;
                 stem_md: string;
                 options_json: string;
                 correct_option_ids_json: string;
                 ref_md: string;
+                quiz_slug: string;
+                source_path: string;
+                subject_name: string;
               }
             | undefined;
 
@@ -461,21 +477,88 @@ export function createAppServer(options: AppServerOptions): http.Server {
           const questionType =
             nextCorrectIds.length > 1 ? 'multiple' : 'single';
 
-          db.prepare(
-            `UPDATE questions
-             SET stem_md = ?, options_json = ?, correct_option_ids_json = ?, ref_md = ?, question_type = ?
-             WHERE id = ?`
-          ).run(
-            nextStem,
-            JSON.stringify(nextOptions),
-            JSON.stringify(nextCorrectIds),
-            nextRef,
-            questionType,
-            questionId
-          );
+          let fileSynced = false;
+          let resolvedMdPath = '';
+
+          if (existing.source_path) {
+            const candidateFromRoot = path.resolve(
+              path.dirname(quizDocDir),
+              existing.source_path
+            );
+            const candidateFromSubject = path.join(
+              quizDocDir,
+              existing.subject_name,
+              path.basename(existing.source_path)
+            );
+            if (fs.existsSync(candidateFromRoot)) {
+              resolvedMdPath = candidateFromRoot;
+            } else if (fs.existsSync(candidateFromSubject)) {
+              resolvedMdPath = candidateFromSubject;
+            }
+          }
+
+          let nextQuizHash: string | null = null;
+          let nextQuestionHash: string | null = null;
+
+          if (resolvedMdPath) {
+            const rawMd = fs.readFileSync(resolvedMdPath, 'utf8');
+            const mdUpdate = updateQuestionInMarkdown(rawMd, {
+              filename: path.basename(resolvedMdPath),
+              slug: existing.quiz_slug,
+              naturalKey: existing.natural_key,
+              stemMd: nextStem,
+              options: nextOptions,
+              correctOptionIds: nextCorrectIds,
+              refMd: nextRef,
+            });
+            if (mdUpdate.updated) {
+              fs.writeFileSync(resolvedMdPath, mdUpdate.content, 'utf8');
+              fileSynced = true;
+              nextQuizHash = mdUpdate.contentHash;
+              const reparsed = parseQuizMarkdown(mdUpdate.content, {
+                filename: path.basename(resolvedMdPath),
+                slug: existing.quiz_slug,
+              });
+              const matchedQ = reparsed.questions.find(
+                (q) => q.naturalKey === existing.natural_key
+              );
+              if (matchedQ) {
+                nextQuestionHash = matchedQ.contentHash;
+              }
+            }
+          }
+
+          db.exec('BEGIN IMMEDIATE');
+          try {
+            db.prepare(
+              `UPDATE questions
+               SET stem_md = ?, options_json = ?, correct_option_ids_json = ?, ref_md = ?, question_type = ?,
+                   content_hash = COALESCE(?, content_hash)
+               WHERE id = ?`
+            ).run(
+              nextStem,
+              JSON.stringify(nextOptions),
+              JSON.stringify(nextCorrectIds),
+              nextRef,
+              questionType,
+              nextQuestionHash,
+              questionId
+            );
+
+            if (nextQuizHash) {
+              db.prepare(
+                `UPDATE quizzes SET content_hash = ?, updated_at = datetime('now') WHERE id = ?`
+              ).run(nextQuizHash, existing.quiz_id);
+            }
+            db.exec('COMMIT');
+          } catch (dbErr) {
+            db.exec('ROLLBACK');
+            throw dbErr;
+          }
 
           sendJson(res, 200, {
             ok: true,
+            fileSynced,
             question: {
               id: questionId,
               stemMd: nextStem,
