@@ -1,0 +1,5 @@
+version: "3"
+tunnels:
+  quiz_host:
+    proto: http
+    addr: 3000

@@ -5,10 +5,12 @@
   "type": "module",
   "description": "Server-driven multi-subject quiz web app with Node.js, SQLite, and Markdown ingestion",
   "scripts": {
+    "build": "node --no-warnings server/src/cli/sync.ts && node --no-warnings --test server/tests/app.test.ts",
     "start": "node --no-warnings server/src/index.ts",
     "dev": "node --no-warnings --watch server/src/index.ts",
     "sync": "node --no-warnings server/src/cli/sync.ts",
-    "test": "node --no-warnings --test server/tests/app.test.ts"
+    "test": "node --no-warnings --test server/tests/app.test.ts",
+    "tunnel": "ngrok http 3000"
   },
   "engines": {
     "node": ">=24.0.0"

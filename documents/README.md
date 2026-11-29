@@ -166,3 +166,4 @@ Nội dung câu hỏi (hỗ trợ Markdown, code block và công thức $LaTeX$)
 ## 9. Tài liệu liên quan
 
 - [Kế hoạch triển khai chi tiết (implementation_plan.md)](./implementation_plan.md)
+- [Hướng dẫn Build, Chạy Local & Deploy Tunnel ngrok (build_and_deploy_guide.md)](./build_and_deploy_guide.md)
