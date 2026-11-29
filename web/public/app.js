@@ -256,9 +256,12 @@
                       <td>${h.score !== null ? `<strong>${h.score} / 10</strong>` : '—'}</td>
                       <td>${h.submittedAt ? '<span class="badge badge-green">Đã nộp</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
                       <td>
-                        <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">
-                          ${h.submittedAt ? 'Xem kết quả' : 'Tiếp tục'}
-                        </button>
+                        <div class="form-row" style="gap:6px; justify-content:flex-end;">
+                          <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">
+                            ${h.submittedAt ? 'Xem kết quả' : 'Tiếp tục'}
+                          </button>
+                          <button class="btn btn-danger btn-sm" data-delete-session="${escapeHtml(h.id)}">Xóa</button>
+                        </div>
                       </td>
                     </tr>
                   `
@@ -281,6 +284,16 @@
 
       <div class="section-header">
         <h2>Lịch sử làm bài gần đây</h2>
+        ${
+          state.history.length > 0
+            ? `
+            <div class="form-row" style="gap:8px;">
+              <button class="btn btn-outline btn-sm" id="clearHistoryBtn">Xóa tất cả lịch sử</button>
+              <button class="btn btn-danger btn-sm" id="clearAllProgressBtn">Đặt lại toàn bộ tiến độ</button>
+            </div>
+          `
+            : ''
+        }
       </div>
       <div class="card">${historyHtml}</div>
     `;
@@ -300,6 +313,51 @@
     root.querySelectorAll('[data-open-session]').forEach((btn) => {
       btn.onclick = () => loadSession(btn.getAttribute('data-open-session'));
     });
+    root.querySelectorAll('[data-delete-session]').forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.getAttribute('data-delete-session');
+        if (!confirm('Bạn có chắc muốn xóa lần làm bài / ca thi này?')) return;
+        try {
+          await api(`/api/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+          state.history = state.history.filter((x) => x.id !== sid);
+          showToast('success', 'Đã xóa phiên làm bài.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    });
+
+    const clearHistBtn = document.getElementById('clearHistoryBtn');
+    if (clearHistBtn) {
+      clearHistBtn.onclick = async () => {
+        if (!confirm('Xóa toàn bộ lịch sử các ca thi/lần làm bài gần đây? (Thống kê câu hay sai vẫn được giữ lại)')) {
+          return;
+        }
+        try {
+          await api('/api/history', { method: 'DELETE' });
+          await loadHome();
+          showToast('success', 'Đã xóa toàn bộ lịch sử làm bài.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+
+    const clearAllBtn = document.getElementById('clearAllProgressBtn');
+    if (clearAllBtn) {
+      clearAllBtn.onclick = async () => {
+        if (!confirm('Đặt lại TOÀN BỘ lịch sử làm bài và thống kê câu đã ôn / câu sai của bạn về 0?')) {
+          return;
+        }
+        try {
+          await api('/api/history?resetStats=true', { method: 'DELETE' });
+          await loadHome();
+          showToast('success', 'Đã đặt lại toàn bộ lịch sử và tiến độ ôn tập.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
   }
 
   function renderSubject() {
@@ -320,7 +378,7 @@
               const chapterOptions = qz.chapters
                 .map(
                   (c) =>
-                    `<option value="${c.id}">${escapeHtml(c.title)} (${c.questionCount} câu)</option>`
+                    `<option value="${c.id}" data-count="${c.questionCount}">${escapeHtml(c.title)} (${c.questionCount} câu)</option>`
                 )
                 .join('');
 
@@ -345,10 +403,20 @@
                       ${qz.wrongCount > 0 ? `<option value="wrong_review">Ôn ${qz.wrongCount} câu sai</option>` : ''}
                     </select>
                     <select class="cfg-chapter" data-qid="${qz.id}">
-                      <option value="all">Tất cả chương (${qz.totalQuestions} câu)</option>
+                      <option value="all" data-count="${qz.totalQuestions}">Tất cả chương (${qz.totalQuestions} câu)</option>
                       ${chapterOptions}
                     </select>
-                    <label class="muted">
+                    <span class="cfg-range-wrap form-row" data-qid="${qz.id}" style="gap:6px;">
+                      <label class="muted">
+                        Từ câu:
+                        <input type="number" class="cfg-from" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="1" style="width:74px;" />
+                      </label>
+                      <label class="muted">
+                        đến:
+                        <input type="number" class="cfg-to" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${qz.totalQuestions}" style="width:74px;" />
+                      </label>
+                    </span>
+                    <label class="muted cfg-limit-wrap" data-qid="${qz.id}">
                       Số câu:
                       <input type="number" class="cfg-limit" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${Math.min(qz.examQuestionCount || 40, qz.totalQuestions)}" style="width:76px;" />
                     </label>
@@ -380,20 +448,48 @@
     const goUpBtn = document.getElementById('goUploadFromSubjectBtn');
     if (goUpBtn) goUpBtn.onclick = openAdmin;
 
+    root.querySelectorAll('.cfg-chapter').forEach((sel) => {
+      sel.onchange = () => {
+        const qid = sel.getAttribute('data-qid');
+        const opt = sel.options[sel.selectedIndex];
+        const count = Number(opt ? opt.getAttribute('data-count') : 1) || 1;
+        const fromInput = root.querySelector(`.cfg-from[data-qid="${qid}"]`);
+        const toInput = root.querySelector(`.cfg-to[data-qid="${qid}"]`);
+        const limitInput = root.querySelector(`.cfg-limit[data-qid="${qid}"]`);
+        if (fromInput && toInput) {
+          fromInput.max = String(count);
+          toInput.max = String(count);
+          fromInput.value = '1';
+          toInput.value = String(count);
+        }
+        if (limitInput) {
+          limitInput.max = String(count);
+          if (Number(limitInput.value) > count) {
+            limitInput.value = String(count);
+          }
+        }
+      };
+    });
+
     root.querySelectorAll('.cfg-mode').forEach((sel) => {
       sel.onchange = () => {
         const qid = sel.getAttribute('data-qid');
-        const limitInput = root.querySelector(`.cfg-limit[data-qid="${qid}"]`);
+        const rangeWrap = root.querySelector(`.cfg-range-wrap[data-qid="${qid}"]`);
+        const limitWrap = root.querySelector(`.cfg-limit-wrap[data-qid="${qid}"]`);
         const minsInput = root.querySelector(`.cfg-mins[data-qid="${qid}"]`);
-        if (sel.value === 'practice' || sel.value === 'wrong_review') {
-          limitInput.disabled = true;
-          minsInput.value = '0';
-        } else if (sel.value === 'exam') {
-          limitInput.disabled = true;
+        if (sel.value === 'practice' || sel.value === 'exam') {
+          if (rangeWrap) rangeWrap.style.display = 'inline-flex';
+          if (limitWrap) limitWrap.style.display = 'none';
+          if (sel.value === 'practice') minsInput.value = '0';
+          else if (minsInput.value === '0') minsInput.value = '45';
+        } else if (sel.value === 'random') {
+          if (rangeWrap) rangeWrap.style.display = 'none';
+          if (limitWrap) limitWrap.style.display = 'inline-block';
           if (minsInput.value === '0') minsInput.value = '45';
         } else {
-          limitInput.disabled = false;
-          if (minsInput.value === '0') minsInput.value = '45';
+          if (rangeWrap) rangeWrap.style.display = 'none';
+          if (limitWrap) limitWrap.style.display = 'none';
+          minsInput.value = '0';
         }
       };
       sel.onchange();
@@ -404,16 +500,25 @@
         const qid = Number(btn.getAttribute('data-start-quiz'));
         const mode = root.querySelector(`.cfg-mode[data-qid="${qid}"]`).value;
         const chVal = root.querySelector(`.cfg-chapter[data-qid="${qid}"]`).value;
+        const fromVal = Number(root.querySelector(`.cfg-from[data-qid="${qid}"]`).value);
+        const toVal = Number(root.querySelector(`.cfg-to[data-qid="${qid}"]`).value);
         const limitVal = Number(root.querySelector(`.cfg-limit[data-qid="${qid}"]`).value);
         const minsVal = Number(root.querySelector(`.cfg-mins[data-qid="${qid}"]`).value);
         const shuffleQuestions = root.querySelector(`.cfg-shuffle-q[data-qid="${qid}"]`).checked;
         const shuffleOptions = root.querySelector(`.cfg-shuffle-o[data-qid="${qid}"]`).checked;
+
+        if ((mode === 'practice' || mode === 'exam') && fromVal > toVal) {
+          showToast('error', 'Khoảng câu không hợp lệ: "Từ câu" phải nhỏ hơn hoặc bằng "đến".');
+          return;
+        }
 
         try {
           await startSession({
             quizId: qid,
             mode,
             chapterIds: chVal === 'all' ? [] : [Number(chVal)],
+            fromQuestion: mode === 'practice' || mode === 'exam' ? fromVal : undefined,
+            toQuestion: mode === 'practice' || mode === 'exam' ? toVal : undefined,
             limit: mode === 'random' ? limitVal : undefined,
             shuffleQuestions,
             shuffleOptions,
@@ -443,6 +548,172 @@
       }
       return true;
     });
+  }
+
+  function sameOptionSet(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    const setA = new Set(a);
+    return setA.size === b.length && b.every((item) => setA.has(item));
+  }
+
+  function renderSessionBadgesHtml(s) {
+    return `
+      <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
+      <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
+      ${s.correctCount !== null ? `<span class="badge badge-green">Đúng: ${s.correctCount}</span>` : ''}
+      ${s.wrongCount !== null ? `<span class="badge badge-red">Sai: ${s.wrongCount}</span>` : ''}
+    `;
+  }
+
+  function renderQuestionCardInner(q, s) {
+    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isSubmitted = Boolean(s.submittedAt);
+    const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
+    const pendingSet = state.pendingMulti[q.questionId];
+    const activePicked = pendingSet ? Array.from(pendingSet) : q.pickedOptionIds;
+
+    const optsHtml = q.options
+      .map((opt) => {
+        const isPicked = activePicked.includes(opt.optionId);
+        const isCorrectOpt =
+          reveal && q.correctOptionIds && q.correctOptionIds.includes(opt.optionId);
+        let cls = 'opt-btn';
+        if (reveal) {
+          if (isCorrectOpt) cls += ' correct';
+          else if (isPicked) cls += ' wrong';
+        } else if (isPicked) {
+          cls += ' selected';
+        }
+
+        return `
+          <button
+            class="${cls}"
+            data-q-id="${q.questionId}"
+            data-q-index="${q.index}"
+            data-q-type="${q.questionType}"
+            data-opt-id="${escapeHtml(opt.optionId)}"
+            ${isSubmitted ? 'disabled' : ''}
+          >
+            <span class="opt-key">${escapeHtml(opt.displayKey)}.</span>
+            <span class="opt-content">${renderMarkdown(opt.textMd)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    let feedbackHtml = '';
+    if (reveal && (q.pickedOptionIds.length > 0 || isSubmitted)) {
+      const ok = q.isCorrect === true;
+      const correctDisplayKeys = q.options
+        .filter((o) => q.correctOptionIds && q.correctOptionIds.includes(o.optionId))
+        .map((o) => o.displayKey)
+        .join(', ');
+      feedbackHtml = `
+        <div class="feedback ${ok ? 'ok' : 'err'}">
+          <div><strong>${
+            ok
+              ? '✓ Chính xác!'
+              : q.pickedOptionIds.length === 0
+                ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
+                : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
+          }</strong></div>
+          ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="q-header">
+        <span>${escapeHtml(q.chapterTitle)} • Câu gốc #${q.num}</span>
+        <span>Câu ${q.index}/${s.totalQuestions}${q.questionType === 'multiple' ? ' • Chọn nhiều đáp án' : ''}</span>
+      </div>
+      <div class="q-stem">${renderMarkdown(q.stemMd)}</div>
+      <div class="options">${optsHtml}</div>
+      ${
+        q.questionType === 'multiple' && !isSubmitted
+          ? `<div style="margin-top:10px;"><button class="btn btn-primary btn-sm" data-confirm-multi="${q.questionId}">Xác nhận câu này</button></div>`
+          : ''
+      }
+      ${feedbackHtml}
+    `;
+  }
+
+  function bindCardInteractions(containerEl, s) {
+    containerEl.querySelectorAll('.opt-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        const qId = Number(btn.getAttribute('data-q-id'));
+        const qIdx = Number(btn.getAttribute('data-q-index'));
+        const qType = btn.getAttribute('data-q-type');
+        const optId = btn.getAttribute('data-opt-id');
+        state.sessionFilter.focusedIndex = qIdx;
+
+        if (qType === 'multiple') {
+          const existingQ = s.questions.find((x) => x.questionId === qId);
+          if (!state.pendingMulti[qId]) {
+            state.pendingMulti[qId] = new Set(existingQ ? existingQ.pickedOptionIds : []);
+          }
+          if (state.pendingMulti[qId].has(optId)) {
+            state.pendingMulti[qId].delete(optId);
+          } else {
+            state.pendingMulti[qId].add(optId);
+          }
+          if (existingQ) updateSingleQuestionDom(existingQ, s);
+          return;
+        }
+
+        await handleAnswerSubmit(qId, [optId]);
+      };
+    });
+
+    containerEl.querySelectorAll('[data-confirm-multi]').forEach((btn) => {
+      btn.onclick = async () => {
+        const qId = Number(btn.getAttribute('data-confirm-multi'));
+        const set = state.pendingMulti[qId];
+        if (!set || set.size === 0) {
+          showToast('warning', 'Hãy chọn ít nhất 1 phương án trước khi xác nhận.');
+          return;
+        }
+        delete state.pendingMulti[qId];
+        await handleAnswerSubmit(qId, Array.from(set));
+      };
+    });
+  }
+
+  function updateSingleQuestionDom(q, s) {
+    const cardEl = document.getElementById(`question-card-${q.index}`);
+    if (cardEl) {
+      cardEl.innerHTML = renderQuestionCardInner(q, s);
+      bindCardInteractions(cardEl, s);
+    }
+
+    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isSubmitted = Boolean(s.submittedAt);
+    const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
+
+    root.querySelectorAll('.pal-btn.active').forEach((el) => {
+      el.classList.remove('active');
+    });
+    const palBtn = root.querySelector(`.pal-btn[data-jump-index="${q.index}"]`);
+    if (palBtn) {
+      let cls = 'pal-btn';
+      if (reveal && q.pickedOptionIds.length > 0) {
+        cls += q.isCorrect ? ' correct' : ' wrong';
+      } else if (q.pickedOptionIds.length > 0) {
+        cls += ' answered';
+      }
+      if (state.sessionFilter.focusedIndex === q.index) cls += ' active';
+      palBtn.className = cls;
+    }
+
+    const badgesEl = document.getElementById('sessionBadges');
+    if (badgesEl) {
+      badgesEl.innerHTML = renderSessionBadgesHtml(s);
+    }
+
+    const fabEl = document.getElementById('openMobilePaletteBtn');
+    if (fabEl) {
+      fabEl.textContent = `Câu ${state.sessionFilter.focusedIndex}/${s.totalQuestions} • Bảng câu hỏi`;
+    }
   }
 
   function renderSession() {
@@ -515,80 +786,10 @@
       pageItems.length === 0
         ? '<div class="card">Không có câu hỏi nào khớp với bộ lọc hiện tại.</div>'
         : pageItems
-            .map((q) => {
-              const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
-              const pendingSet = state.pendingMulti[q.questionId];
-              const activePicked = pendingSet
-                ? Array.from(pendingSet)
-                : q.pickedOptionIds;
-
-              const optsHtml = q.options
-                .map((opt) => {
-                  const isPicked = activePicked.includes(opt.optionId);
-                  const isCorrectOpt =
-                    reveal && q.correctOptionIds && q.correctOptionIds.includes(opt.optionId);
-                  let cls = 'opt-btn';
-                  if (reveal) {
-                    if (isCorrectOpt) cls += ' correct';
-                    else if (isPicked) cls += ' wrong';
-                  } else if (isPicked) {
-                    cls += ' selected';
-                  }
-
-                  return `
-                    <button
-                      class="${cls}"
-                      data-q-id="${q.questionId}"
-                      data-q-index="${q.index}"
-                      data-q-type="${q.questionType}"
-                      data-opt-id="${escapeHtml(opt.optionId)}"
-                      ${isSubmitted ? 'disabled' : ''}
-                    >
-                      <span class="opt-key">${escapeHtml(opt.displayKey)}.</span>
-                      <span class="opt-content">${renderMarkdown(opt.textMd)}</span>
-                    </button>
-                  `;
-                })
-                .join('');
-
-              let feedbackHtml = '';
-              if (reveal && (q.pickedOptionIds.length > 0 || isSubmitted)) {
-                const ok = q.isCorrect === true;
-                const correctDisplayKeys = q.options
-                  .filter((o) => q.correctOptionIds && q.correctOptionIds.includes(o.optionId))
-                  .map((o) => o.displayKey)
-                  .join(', ');
-                feedbackHtml = `
-                  <div class="feedback ${ok ? 'ok' : 'err'}">
-                    <div><strong>${
-                      ok
-                        ? '✓ Chính xác!'
-                        : q.pickedOptionIds.length === 0
-                          ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
-                          : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
-                    }</strong></div>
-                    ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
-                  </div>
-                `;
-              }
-
-              return `
-                <div class="card q-card" id="question-card-${q.index}">
-                  <div class="q-header">
-                    <span>${escapeHtml(q.chapterTitle)} • Câu gốc #${q.num}</span>
-                    <span>Câu ${q.index}/${s.totalQuestions}${q.questionType === 'multiple' ? ' • Chọn nhiều đáp án' : ''}</span>
-                  </div>
-                  <div class="q-stem">${renderMarkdown(q.stemMd)}</div>
-                  <div class="options">${optsHtml}</div>
-                  ${
-                    q.questionType === 'multiple' && !isSubmitted
-                      ? `<div style="margin-top:10px;"><button class="btn btn-primary btn-sm" data-confirm-multi="${q.questionId}">Xác nhận câu này</button></div>`
-                      : ''
-                  }
-                  ${feedbackHtml}
-                </div>
-              `;
-            })
+            .map(
+              (q) =>
+                `<div class="card q-card" id="question-card-${q.index}">${renderQuestionCardInner(q, s)}</div>`
+            )
             .join('');
 
     const paletteHtml = s.questions
@@ -620,16 +821,14 @@
       <div class="card sticky-session-bar">
         <div style="min-width:0; flex:1 1 260px;">
           <div class="session-title-clamp" style="font-weight:700;">${escapeHtml(s.subjectName)} — ${escapeHtml(s.quizTitle)}</div>
-          <div class="badges" style="margin-top:5px;">
-            <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
-            <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
-            ${s.correctCount !== null ? `<span class="badge badge-green">Đúng: ${s.correctCount}</span>` : ''}
-            ${s.wrongCount !== null ? `<span class="badge badge-red">Sai: ${s.wrongCount}</span>` : ''}
+          <div class="badges" id="sessionBadges" style="margin-top:5px;">
+            ${renderSessionBadgesHtml(s)}
           </div>
         </div>
         <div class="form-row session-actions">
           ${s.expiresAt && !isSubmitted ? `<span class="timer-box" id="sessionTimerBox">Còn lại: ${formatDuration(remainingMs)}</span>` : ''}
           ${!isSubmitted && !isPractice ? `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>` : ''}
+          <button class="btn btn-outline btn-sm" id="resetSessionBtn">Đặt lại bài</button>
           <button class="btn btn-outline btn-sm" id="backSubjectBtn">Đổi chế độ / Bộ đề</button>
         </div>
       </div>
@@ -674,6 +873,29 @@
     `;
 
     document.getElementById('backSubjectBtn').onclick = () => loadSubject(s.subjectSlug);
+
+    const resetSessionBtn = document.getElementById('resetSessionBtn');
+    if (resetSessionBtn) {
+      resetSessionBtn.onclick = async () => {
+        if (!confirm('Xóa toàn bộ đáp án đã chọn trong ca thi / lần làm bài này để làm lại từ đầu?')) {
+          return;
+        }
+        try {
+          state.currentSession = await api(`/api/sessions/${encodeURIComponent(s.id)}/reset`, {
+            method: 'POST',
+          });
+          state.pendingMulti = {};
+          state.sessionFilter.focusedIndex = 1;
+          state.sessionFilter.page = 1;
+          state.sessionFilter.onlyWrong = false;
+          state.sessionFilter.onlyUnanswered = false;
+          startSessionTimer();
+          showToast('success', 'Đã đặt lại bài làm từ đầu.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
     const backAfterSubmit = document.getElementById('backSubjectAfterSubmitBtn');
     if (backAfterSubmit) backAfterSubmit.onclick = () => loadSubject(s.subjectSlug);
 
@@ -740,44 +962,7 @@
       render();
     };
 
-    root.querySelectorAll('.opt-btn').forEach((btn) => {
-      btn.onclick = async () => {
-        const qId = Number(btn.getAttribute('data-q-id'));
-        const qIdx = Number(btn.getAttribute('data-q-index'));
-        const qType = btn.getAttribute('data-q-type');
-        const optId = btn.getAttribute('data-opt-id');
-        state.sessionFilter.focusedIndex = qIdx;
-
-        if (qType === 'multiple') {
-          const existingQ = s.questions.find((x) => x.questionId === qId);
-          if (!state.pendingMulti[qId]) {
-            state.pendingMulti[qId] = new Set(existingQ ? existingQ.pickedOptionIds : []);
-          }
-          if (state.pendingMulti[qId].has(optId)) {
-            state.pendingMulti[qId].delete(optId);
-          } else {
-            state.pendingMulti[qId].add(optId);
-          }
-          render();
-          return;
-        }
-
-        await handleAnswerSubmit(qId, [optId]);
-      };
-    });
-
-    root.querySelectorAll('[data-confirm-multi]').forEach((btn) => {
-      btn.onclick = async () => {
-        const qId = Number(btn.getAttribute('data-confirm-multi'));
-        const set = state.pendingMulti[qId];
-        if (!set || set.size === 0) {
-          showToast('warning', 'Hãy chọn ít nhất 1 phương án trước khi xác nhận.');
-          return;
-        }
-        await handleAnswerSubmit(qId, Array.from(set));
-        delete state.pendingMulti[qId];
-      };
-    });
+    bindCardInteractions(root, s);
 
     root.querySelectorAll('[data-page]').forEach((btn) => {
       btn.onclick = () => {
@@ -834,28 +1019,46 @@
   async function handleAnswerSubmit(questionId, selectedOptionIds) {
     const s = state.currentSession;
     if (!s || s.submittedAt) return;
+
+    const q = s.questions.find((x) => x.questionId === questionId);
+    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+
+    // Optimistic immediate UI update (0ms green/red highlight without full-page re-render)
+    if (q) {
+      const wasUnanswered = q.pickedOptionIds.length === 0;
+      q.pickedOptionIds = [...selectedOptionIds];
+      if (wasUnanswered) s.answeredCount += 1;
+
+      if (isPractice && Array.isArray(q.correctOptionIds)) {
+        q.isCorrect = sameOptionSet(selectedOptionIds, q.correctOptionIds);
+        s.correctCount = s.questions.filter((x) => x.isCorrect === true).length;
+        s.wrongCount = s.questions.filter((x) => x.isCorrect === false).length;
+      }
+
+      updateSingleQuestionDom(q, s);
+    }
+
     try {
       const res = await api(`/api/sessions/${encodeURIComponent(s.id)}/answer`, {
         method: 'POST',
         body: JSON.stringify({ questionId, selectedOptionIds }),
       });
 
-      const q = s.questions.find((x) => x.questionId === questionId);
-      if (q) {
-        const wasUnanswered = q.pickedOptionIds.length === 0;
+      if (q && sameOptionSet(q.pickedOptionIds, selectedOptionIds)) {
         q.pickedOptionIds = res.pickedOptionIds;
-        if (wasUnanswered) s.answeredCount += 1;
-
         if ('isCorrect' in res) {
+          const prevOk = q.isCorrect;
           q.isCorrect = res.isCorrect;
           q.correctOptionIds = res.correctOptionIds;
           q.refMd = res.refMd;
 
-          s.correctCount = s.questions.filter((x) => x.isCorrect === true).length;
-          s.wrongCount = s.questions.filter((x) => x.isCorrect === false).length;
+          if (prevOk !== res.isCorrect) {
+            s.correctCount = s.questions.filter((x) => x.isCorrect === true).length;
+            s.wrongCount = s.questions.filter((x) => x.isCorrect === false).length;
+            updateSingleQuestionDom(q, s);
+          }
         }
       }
-      render();
     } catch (err) {
       showToast('error', err.message);
       await loadSession(s.id);

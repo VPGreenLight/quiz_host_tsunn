@@ -440,3 +440,179 @@ Lệnh nào dùng để lọc kết quả sau khi GROUP BY?
     await ctx.cleanup();
   }
 });
+
+test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion–toQuestion) và đáp án Chương 1/2 đã chuẩn hóa', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number; slug: string }>;
+    };
+    const ch1 = quizzesData.quizzes.find((q) => q.slug.includes('chuong-1'));
+    assert.ok(ch1);
+
+    // Tạo phiên Ôn tập từ câu 107 đến câu 120 (14 câu)
+    const sessionRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: ch1.id,
+        mode: 'practice',
+        fromQuestion: 107,
+        toQuestion: 120,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+      }),
+    });
+    assert.equal(sessionRes.status, 201);
+    const session = (await sessionRes.json()) as {
+      totalQuestions: number;
+      questions: Array<{
+        num: number;
+        correctOptionIds?: string[];
+        options: Array<{ optionId: string; textMd: string }>;
+      }>;
+    };
+
+    assert.equal(session.totalQuestions, 14);
+    assert.equal(session.questions[0].num, 107);
+    assert.equal(session.questions[13].num, 120);
+
+    // Practice trả sẵn correctOptionIds để UI highlight 0ms
+    const q107 = session.questions.find((q) => q.num === 107)!;
+    assert.deepEqual(q107.correctOptionIds, ['opt_A']);
+    const q112 = session.questions.find((q) => q.num === 112)!;
+    assert.equal(
+      q112.options.find((o) => o.optionId === 'opt_C')?.textMd,
+      '11/1929'
+    );
+    const q113 = session.questions.find((q) => q.num === 113)!;
+    assert.equal(
+      q113.options.find((o) => o.optionId === 'opt_B')?.textMd,
+      '9/1929'
+    );
+    const q117 = session.questions.find((q) => q.num === 117)!;
+    assert.deepEqual(q117.correctOptionIds, ['opt_B']);
+    const q120 = session.questions.find((q) => q.num === 120)!;
+    assert.deepEqual(q120.correctOptionIds, ['opt_A']);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên và xóa toàn bộ lịch sử', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number }>;
+    };
+    const quizId = quizzesData.quizzes[0].id;
+
+    // Tạo 2 phiên
+    const s1Res = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({ quizId, mode: 'exam', limit: 3, timeLimitSec: 300 }),
+    });
+    const s1 = (await s1Res.json()) as {
+      id: string;
+      questions: Array<{ questionId: number; options: Array<{ optionId: string }> }>;
+    };
+
+    const s2Res = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 3 }),
+    });
+    const s2 = (await s2Res.json()) as { id: string };
+
+    // Trả lời 1 câu và nộp bài ở s1
+    await fetch(`${ctx.baseUrl}/api/sessions/${s1.id}/answer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        questionId: s1.questions[0].questionId,
+        selectedOptionIds: [s1.questions[0].options[0].optionId],
+      }),
+    });
+    await fetch(`${ctx.baseUrl}/api/sessions/${s1.id}/submit`, {
+      method: 'POST',
+      headers: { 'x-guest-token': guestToken },
+    });
+
+    // Đặt lại s1 -> answeredCount = 0, submittedAt = null, score = null
+    const resetRes = await fetch(`${ctx.baseUrl}/api/sessions/${s1.id}/reset`, {
+      method: 'POST',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(resetRes.status, 200);
+    const resetData = (await resetRes.json()) as {
+      answeredCount: number;
+      submittedAt: string | null;
+      score: number | null;
+      expiresAt: string | null;
+    };
+    assert.equal(resetData.answeredCount, 0);
+    assert.equal(resetData.submittedAt, null);
+    assert.equal(resetData.score, null);
+    assert.ok(resetData.expiresAt);
+
+    // Xóa riêng phiên s2
+    const delS2Res = await fetch(`${ctx.baseUrl}/api/sessions/${s2.id}`, {
+      method: 'DELETE',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(delS2Res.status, 200);
+
+    const histAfterDel = (await (
+      await fetch(`${ctx.baseUrl}/api/history`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as { sessions: Array<{ id: string }> };
+    assert.equal(histAfterDel.sessions.length, 1);
+    assert.equal(histAfterDel.sessions[0].id, s1.id);
+
+    // Xóa toàn bộ lịch sử & thống kê
+    const clearRes = await fetch(`${ctx.baseUrl}/api/history?resetStats=true`, {
+      method: 'DELETE',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(clearRes.status, 200);
+
+    const histFinal = (await (
+      await fetch(`${ctx.baseUrl}/api/history`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as { sessions: Array<{ id: string }> };
+    assert.equal(histFinal.sessions.length, 0);
+  } finally {
+    await ctx.cleanup();
+  }
+});

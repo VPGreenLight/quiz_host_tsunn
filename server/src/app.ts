@@ -15,13 +15,16 @@ import {
 } from './db/connection.ts';
 import { parseQuizMarkdown } from './parser/markdownParser.ts';
 import {
+  clearUserHistory,
   createSession,
+  deleteSession,
   getSessionView,
   HttpError,
   listQuizzesBySubject,
   listRecentSessions,
   listSubjects,
   listWrongQuestionsBySubject,
+  resetSession,
   submitAnswer,
   submitSession,
 } from './services/sessionService.ts';
@@ -519,6 +522,12 @@ export function createAppServer(options: AppServerOptions): http.Server {
         return;
       }
 
+      if (method === 'DELETE' && pathname === '/api/history') {
+        const resetStats = urlObj.searchParams.get('resetStats') === 'true';
+        sendJson(res, 200, clearUserHistory(db, user.id, resetStats));
+        return;
+      }
+
       if (method === 'POST' && pathname === '/api/sessions') {
         const body = await readJsonBody<{
           quizId?: number;
@@ -526,6 +535,8 @@ export function createAppServer(options: AppServerOptions): http.Server {
           chapterIds?: number[];
           questionIds?: number[];
           mode?: QuizMode;
+          fromQuestion?: number;
+          toQuestion?: number;
           limit?: number;
           shuffleQuestions?: boolean;
           shuffleOptions?: boolean;
@@ -548,6 +559,8 @@ export function createAppServer(options: AppServerOptions): http.Server {
           chapterIds: body.chapterIds,
           questionIds: body.questionIds,
           mode,
+          fromQuestion: body.fromQuestion,
+          toQuestion: body.toQuestion,
           limit: body.limit,
           shuffleQuestions: body.shuffleQuestions,
           shuffleOptions: body.shuffleOptions,
@@ -561,6 +574,21 @@ export function createAppServer(options: AppServerOptions): http.Server {
       if (method === 'GET' && sessionGetMatch) {
         const sessionId = sessionGetMatch[1];
         sendJson(res, 200, getSessionView(db, sessionId, user.id));
+        return;
+      }
+
+      if (method === 'DELETE' && sessionGetMatch) {
+        const sessionId = sessionGetMatch[1];
+        sendJson(res, 200, deleteSession(db, sessionId, user.id));
+        return;
+      }
+
+      const sessionResetMatch = pathname.match(
+        /^\/api\/sessions\/([^/]+)\/reset$/
+      );
+      if (method === 'POST' && sessionResetMatch) {
+        const sessionId = sessionResetMatch[1];
+        sendJson(res, 200, resetSession(db, sessionId, user.id));
         return;
       }
 

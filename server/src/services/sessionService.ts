@@ -205,6 +205,8 @@ export interface CreateSessionInput {
   chapterIds?: number[];
   questionIds?: number[];
   mode: QuizMode;
+  fromQuestion?: number;
+  toQuestion?: number;
   limit?: number;
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
@@ -320,11 +322,29 @@ export function createSession(
     );
   }
 
+  let rangedCandidates = candidateQuestions;
+  if (
+    !input.questionIds?.length &&
+    mode !== 'wrong_review' &&
+    (input.fromQuestion !== undefined || input.toQuestion !== undefined)
+  ) {
+    const total = candidateQuestions.length;
+    const fromIdx = Math.max(
+      1,
+      Math.min(total, Number(input.fromQuestion) || 1)
+    );
+    const toIdx = Math.max(
+      fromIdx,
+      Math.min(total, Number(input.toQuestion) || total)
+    );
+    rangedCandidates = candidateQuestions.slice(fromIdx - 1, toIdx);
+  }
+
   const shouldShuffleQuestions =
     Boolean(input.shuffleQuestions) || mode === 'random';
   let selected = shouldShuffleQuestions
-    ? shuffleArray(candidateQuestions)
-    : [...candidateQuestions];
+    ? shuffleArray(rangedCandidates)
+    : [...rangedCandidates];
 
   if (input.limit && input.limit > 0 && input.limit < selected.length) {
     selected = selected.slice(0, input.limit);
@@ -553,10 +573,6 @@ export function getSessionView(
       answeredCount += 1;
     }
 
-    const revealQuestion =
-      session.submitted_at !== null ||
-      (isPracticeLike && pickedOptionIds.length > 0);
-
     let summary = chapterSummaryMap.get(q.chapter_id);
     if (!summary) {
       summary = {
@@ -584,17 +600,13 @@ export function getSessionView(
       pickedOptionIds,
     };
 
-    if (revealQuestion && !isExamHidden) {
+    if ((session.submitted_at !== null || isPracticeLike) && !isExamHidden) {
       const correctIds = JSON.parse(q.correct_option_ids_json) as string[];
-      const isOk =
-        pickedOptionIds.length > 0
-          ? sameIdSet(pickedOptionIds, correctIds)
-          : false;
       item.correctOptionIds = correctIds;
       item.refMd = q.ref_md;
-      item.isCorrect = pickedOptionIds.length > 0 ? isOk : null;
-
       if (pickedOptionIds.length > 0) {
+        const isOk = sameIdSet(pickedOptionIds, correctIds);
+        item.isCorrect = isOk;
         if (isOk) {
           correctCount += 1;
           summary.correct += 1;
@@ -602,6 +614,8 @@ export function getSessionView(
           wrongCount += 1;
           summary.wrong += 1;
         }
+      } else {
+        item.isCorrect = null;
       }
     }
 
@@ -861,4 +875,108 @@ export function submitSession(
 ): SessionView {
   performSubmit(db, sessionId, userId, false);
   return getSessionView(db, sessionId, userId);
+}
+
+export function resetSession(
+  db: DatabaseSync,
+  sessionId: string,
+  userId: number
+): SessionView {
+  const session = db
+    .prepare(
+      'SELECT id, user_id, started_at, expires_at FROM quiz_sessions WHERE id = ?'
+    )
+    .get(sessionId) as
+    | {
+        id: string;
+        user_id: number;
+        started_at: string;
+        expires_at: string | null;
+      }
+    | undefined;
+
+  if (!session) {
+    throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
+  }
+  if (session.user_id !== userId) {
+    throw new HttpError(403, 'Bạn không có quyền đặt lại phiên này.');
+  }
+
+  const now = new Date();
+  const nextStartedAt = now.toISOString();
+  let nextExpiresAt: string | null = null;
+  if (session.expires_at) {
+    const durationMs = Math.max(
+      0,
+      Date.parse(session.expires_at) - Date.parse(session.started_at)
+    );
+    if (durationMs > 0) {
+      nextExpiresAt = new Date(now.getTime() + durationMs).toISOString();
+    }
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM session_answers WHERE session_id = ?').run(
+      sessionId
+    );
+    db.prepare(
+      `UPDATE quiz_sessions
+       SET started_at = ?, expires_at = ?, submitted_at = NULL, score = NULL
+       WHERE id = ?`
+    ).run(nextStartedAt, nextExpiresAt, sessionId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  return getSessionView(db, sessionId, userId);
+}
+
+export function deleteSession(
+  db: DatabaseSync,
+  sessionId: string,
+  userId: number
+): { ok: true; deletedId: string } {
+  const session = db
+    .prepare('SELECT id, user_id FROM quiz_sessions WHERE id = ?')
+    .get(sessionId) as { id: string; user_id: number } | undefined;
+
+  if (!session) {
+    throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
+  }
+  if (session.user_id !== userId) {
+    throw new HttpError(403, 'Bạn không có quyền xóa phiên này.');
+  }
+
+  db.prepare('DELETE FROM quiz_sessions WHERE id = ?').run(sessionId);
+  return { ok: true, deletedId: sessionId };
+}
+
+export function clearUserHistory(
+  db: DatabaseSync,
+  userId: number,
+  resetStats = false
+): { ok: true; deletedSessions: number; resetStats: boolean } {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const delRes = db
+      .prepare('DELETE FROM quiz_sessions WHERE user_id = ?')
+      .run(userId);
+    if (resetStats) {
+      db.prepare('DELETE FROM user_question_stats WHERE user_id = ?').run(
+        userId
+      );
+    }
+    db.exec('COMMIT');
+    return {
+      ok: true,
+      deletedSessions: Number(delRes.changes),
+      resetStats,
+    };
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
