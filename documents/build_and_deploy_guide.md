@@ -159,6 +159,35 @@ Invoke-RestMethod -Uri "$pubUrl/api/health" -Headers @{ "ngrok-skip-browser-warn
 
 ---
 
+### 5.5. Khởi chạy & Dừng nhanh bằng Script (One-Click)
+
+Thay vì mở thủ công từng cửa sổ terminal, dự án cung cấp sẵn bộ script tự động kiểm tra Node.js, đồng bộ `quiz_doc/`, bật server Node.js và mở tunnel `ngrok` kèm in ra Public URL:
+
+- **Khởi chạy tất cả (nhấp đúp hoặc chạy từ terminal):**
+  ```powershell
+  .\run_project.bat
+  ```
+  Hoặc chạy trực tiếp bằng PowerShell với các tùy chọn:
+  ```powershell
+  .\run_project.ps1                 # Sync + Server (cổng 3000) + ngrok Tunnel
+  .\run_project.ps1 -NoTunnel       # Chỉ chạy local, không mở ngrok
+  .\run_project.ps1 -RunTest        # Chạy kèm bộ test trước khi khởi động
+  .\run_project.ps1 -Dev            # Chạy server ở chế độ --watch tự reload
+  .\run_project.ps1 -Port 3001      # Đổi sang cổng tùy chọn
+  ```
+- **Dừng toàn bộ dịch vụ (server theo cổng + ngrok):**
+  ```powershell
+  .\stop_project.bat
+  ```
+  Hoặc bằng PowerShell:
+  ```powershell
+  .\stop_project.ps1                # Dừng server cổng 3000 và ngrok
+  .\stop_project.ps1 -KeepTunnel    # Chỉ dừng server, giữ nguyên tunnel ngrok
+  .\stop_project.ps1 -Port 3001     # Dừng server trên cổng tùy chọn
+  ```
+
+---
+
 ## 6. Xử lý sự cố thường gặp (Troubleshooting)
 
 | Lỗi / Hiện tượng | Nguyên nhân | Cách khắc phục |
