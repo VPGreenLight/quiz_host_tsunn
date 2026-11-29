@@ -946,11 +946,11 @@ Ngày 20-9-1977, Việt Nam là thành viên thứ mấy của Liên hợp quố
 Tên nước Cộng hòa xã hội chủ nghĩa Việt Nam được Quốc hội thông qua vào thời gian nào?
 
 - A. 21-11-1975.
-- **B. 25-4-1976.**
-- C. 2-7-1976.
+- B. 25-4-1976.
+- **C. 2-7-1976.**
 - D. 18-12-1980.
 
-> **Đáp án đúng:** **B.** 25-4-1976.
+> **Đáp án đúng:** **C.** 2-7-1976.
 
 ### Câu 87
 
