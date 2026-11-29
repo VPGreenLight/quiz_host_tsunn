@@ -1,0 +1,16 @@
+{
+  "name": "quiz_host_tsunn",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-driven multi-subject quiz web app with Node.js, SQLite, and Markdown ingestion",
+  "scripts": {
+    "start": "node --no-warnings server/src/index.ts",
+    "dev": "node --no-warnings --watch server/src/index.ts",
+    "sync": "node --no-warnings server/src/cli/sync.ts",
+    "test": "node --no-warnings --test server/tests/app.test.ts"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

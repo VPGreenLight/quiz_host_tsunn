@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz Host — Hệ thống Luyện tập &amp; Thi thử đa môn học</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+    crossorigin="anonymous"
+  />
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"
+    crossorigin="anonymous"
+  ></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHomeBtn">
+        <span>Quiz Host Tsunn</span>
+        <span class="brand-badge">Node.js Server</span>
+      </div>
+      <div class="nav-actions">
+        <button class="btn btn-ghost-light btn-sm" id="navHomeBtn">Trang chủ</button>
+        <button class="btn btn-ghost-light btn-sm" id="navAdminBtn">Quản trị / Cập nhật đề</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot">
+    <div class="card">Đang tải dữ liệu từ server...</div>
+  </main>
+
+  <script src="/markdown.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

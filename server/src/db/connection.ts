@@ -1,0 +1,152 @@
+import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
+export const DEFAULT_DB_PATH = path.join(PROJECT_ROOT, 'data', 'quiz_host.db');
+export const DEFAULT_QUIZ_DOC_DIR = path.join(PROJECT_ROOT, 'quiz_doc');
+
+export function hashPassword(password: string, existingSalt?: string): string {
+  const salt = existingSalt ?? crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, hashHex] = storedHash.split(':');
+  if (!salt || !hashHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const storedBuf = Buffer.from(hashHex, 'hex');
+  if (derived.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(derived, storedBuf);
+}
+
+export function createDatabase(dbPath?: string): DatabaseSync {
+  const resolvedPath = dbPath ?? process.env.QUIZ_DB_PATH ?? DEFAULT_DB_PATH;
+  if (resolvedPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  }
+
+  const db = new DatabaseSync(resolvedPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  initSchema(db);
+  seedDefaultAdmin(db);
+  return db;
+}
+
+export function initSchema(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS subjects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL UNIQUE,
+      description TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS quizzes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      source_path TEXT NOT NULL DEFAULT '',
+      content_hash TEXT NOT NULL DEFAULT '',
+      exam_question_count INTEGER NOT NULL DEFAULT 40,
+      time_limit_sec INTEGER NOT NULL DEFAULT 2700,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(subject_id, slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS chapters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+      chapter_index INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      UNIQUE(quiz_id, chapter_index)
+    );
+
+    CREATE TABLE IF NOT EXISTS questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+      chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+      num INTEGER NOT NULL,
+      question_type TEXT NOT NULL DEFAULT 'single',
+      stem_md TEXT NOT NULL,
+      options_json TEXT NOT NULL,
+      correct_option_ids_json TEXT NOT NULL,
+      ref_md TEXT NOT NULL DEFAULT '',
+      natural_key TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      UNIQUE(quiz_id, natural_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE,
+      password_hash TEXT,
+      role TEXT NOT NULL DEFAULT 'guest',
+      guest_token TEXT UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS quiz_sessions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+      quiz_id INTEGER REFERENCES quizzes(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL,
+      shuffle_options INTEGER NOT NULL DEFAULT 0,
+      question_order_json TEXT NOT NULL,
+      option_orders_json TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      expires_at TEXT,
+      submitted_at TEXT,
+      score REAL,
+      total_questions INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS session_answers (
+      session_id TEXT NOT NULL REFERENCES quiz_sessions(id) ON DELETE CASCADE,
+      question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+      selected_option_ids_json TEXT NOT NULL,
+      is_correct INTEGER,
+      answered_at TEXT NOT NULL,
+      PRIMARY KEY (session_id, question_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_question_stats (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      last_is_correct INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, question_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_quizzes_subject ON quizzes(subject_id);
+    CREATE INDEX IF NOT EXISTS idx_questions_quiz_active ON questions(quiz_id, is_active);
+    CREATE INDEX IF NOT EXISTS idx_questions_chapter ON questions(chapter_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON quiz_sessions(user_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_stats_user_wrong ON user_question_stats(user_id, last_is_correct, wrong_count);
+  `);
+}
+
+function seedDefaultAdmin(db: DatabaseSync): void {
+  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get('admin') as { id: number } | undefined;
+  if (existing) return;
+
+  const defaultPass = process.env.ADMIN_PASSWORD || 'admin123';
+  const passHash = hashPassword(defaultPass);
+  db.prepare(
+    'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)'
+  ).run('admin', passHash, 'admin');
+}

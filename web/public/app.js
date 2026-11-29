@@ -1,0 +1,1335 @@
+(function () {
+  const { escapeHtml, renderMarkdown } = window.QuizMarkdown;
+  const root = document.getElementById('appRoot');
+
+  const state = {
+    view: 'home', // 'home' | 'subject' | 'session' | 'admin'
+    subjects: [],
+    history: [],
+    currentSubjectData: null,
+    currentSession: null,
+    sessionFilter: {
+      search: '',
+      onlyWrong: false,
+      onlyUnanswered: false,
+      chapterId: 'all',
+      page: 1,
+      pageSize: 50,
+      focusedIndex: 1,
+    },
+    pendingMulti: {}, // { questionId: Set<optionId> }
+    timerInterval: null,
+    admin: {
+      authenticated: false,
+      username: '',
+      tab: 'upload', // 'upload' | 'sync' | 'edit'
+      preview: null,
+      editQuizId: null,
+      editQuestions: [],
+      editingQuestion: null,
+      syncReport: null,
+    },
+    toast: null,
+  };
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(opts.headers || {}),
+      },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function showToast(type, message) {
+    state.toast = { type, message };
+    render();
+    setTimeout(() => {
+      if (state.toast && state.toast.message === message) {
+        state.toast = null;
+        render();
+      }
+    }, 5000);
+  }
+
+  function clearTimer() {
+    if (state.timerInterval) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+    }
+  }
+
+  function formatDuration(ms) {
+    if (ms <= 0) return '00:00';
+    const totalSec = Math.floor(ms / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function formatModeLabel(mode) {
+    if (mode === 'practice') return 'Ôn tập';
+    if (mode === 'exam') return 'Thi thử';
+    if (mode === 'random') return 'Đề ngẫu nhiên';
+    if (mode === 'wrong_review') return 'Ôn câu sai';
+    return mode;
+  }
+
+  async function loadHome() {
+    clearTimer();
+    state.view = 'home';
+    const [subjRes, histRes] = await Promise.all([
+      api('/api/subjects'),
+      api('/api/history'),
+    ]);
+    state.subjects = subjRes.subjects || [];
+    state.history = histRes.sessions || [];
+    window.history.replaceState(null, '', '/');
+    render();
+  }
+
+  async function loadSubject(slug) {
+    clearTimer();
+    state.view = 'subject';
+    state.currentSubjectData = await api(`/api/subjects/${encodeURIComponent(slug)}/quizzes`);
+    window.history.replaceState(null, '', `/subjects/${encodeURIComponent(slug)}`);
+    render();
+  }
+
+  async function startSession(payload) {
+    const session = await api('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    state.currentSession = session;
+    state.pendingMulti = {};
+    state.sessionFilter = {
+      search: '',
+      onlyWrong: false,
+      onlyUnanswered: false,
+      chapterId: 'all',
+      page: 1,
+      pageSize: 50,
+      focusedIndex: 1,
+    };
+    state.view = 'session';
+    window.history.replaceState(null, '', `/sessions/${encodeURIComponent(session.id)}`);
+    startSessionTimer();
+    render();
+  }
+
+  async function loadSession(sessionId) {
+    clearTimer();
+    state.currentSession = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    state.pendingMulti = {};
+    state.view = 'session';
+    startSessionTimer();
+    render();
+  }
+
+  function startSessionTimer() {
+    clearTimer();
+    const s = state.currentSession;
+    if (!s || !s.expiresAt || s.submittedAt) return;
+    const serverOffset = Date.parse(s.serverTime) - Date.now();
+
+    state.timerInterval = setInterval(async () => {
+      const el = document.getElementById('sessionTimerBox');
+      if (!el || !state.currentSession || state.currentSession.submittedAt) {
+        clearTimer();
+        return;
+      }
+      const remaining = Date.parse(state.currentSession.expiresAt) - (Date.now() + serverOffset);
+      el.textContent = `Còn lại: ${formatDuration(remaining)}`;
+      el.classList.toggle('urgent', remaining <= 120000);
+      if (remaining <= 0) {
+        clearTimer();
+        try {
+          state.currentSession = await api(`/api/sessions/${encodeURIComponent(state.currentSession.id)}/submit`, {
+            method: 'POST',
+          });
+          render();
+        } catch {
+          await loadSession(state.currentSession.id);
+        }
+      }
+    }, 1000);
+  }
+
+  async function openAdmin() {
+    clearTimer();
+    state.view = 'admin';
+    const [me, subjRes] = await Promise.all([
+      api('/api/admin/me'),
+      api('/api/subjects'),
+    ]);
+    state.admin.authenticated = me.authenticated;
+    state.admin.username = me.username || '';
+    state.subjects = subjRes.subjects || [];
+    window.history.replaceState(null, '', '/admin');
+    render();
+  }
+
+  function renderToast() {
+    if (!state.toast) return '';
+    const cls =
+      state.toast.type === 'error'
+        ? 'alert-error'
+        : state.toast.type === 'warning'
+          ? 'alert-warning'
+          : 'alert-success';
+    return `<div class="alert ${cls}">${escapeHtml(state.toast.message)}</div>`;
+  }
+
+  function renderHome() {
+    const cardsHtml = state.subjects
+      .map((s) => {
+        const hasQuiz = s.questionCount > 0;
+        return `
+          <div class="card subject-card">
+            <div>
+              <h3 class="subject-title">${escapeHtml(s.name)}</h3>
+              <div class="badges" style="margin-bottom:8px;">
+                <span class="badge badge-blue">${s.quizCount} bộ đề</span>
+                <span class="badge">${s.questionCount} câu hỏi</span>
+                ${s.attemptedQuestionCount > 0 ? `<span class="badge badge-green">Đã ôn: ${s.attemptedQuestionCount}</span>` : ''}
+                ${s.wrongQuestionCount > 0 ? `<span class="badge badge-red">Đang sai: ${s.wrongQuestionCount}</span>` : ''}
+              </div>
+              <p class="muted" style="margin:0;">
+                ${hasQuiz ? 'Sẵn sàng ôn tập, thi thử và tạo đề ngẫu nhiên.' : 'Chưa có bộ đề. Bạn có thể thêm file .md vào quiz_doc hoặc upload ở trang Quản trị.'}
+              </p>
+            </div>
+            <div class="form-row" style="margin-top:8px;">
+              <button class="btn btn-primary btn-sm" data-open-subject="${escapeHtml(s.slug)}">
+                ${hasQuiz ? 'Vào học / Làm đề' : 'Xem môn học'}
+              </button>
+              ${
+                s.wrongQuestionCount > 0
+                  ? `<button class="btn btn-outline btn-sm" data-review-subject-wrong="${escapeHtml(s.slug)}">Ôn ${s.wrongQuestionCount} câu sai</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const historyHtml =
+      state.history.length === 0
+        ? '<p class="muted">Bạn chưa có phiên làm bài nào.</p>'
+        : `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Môn / Bộ đề</th>
+                  <th>Chế độ</th>
+                  <th>Tiến độ</th>
+                  <th>Điểm</th>
+                  <th>Trạng thái</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.history
+                  .map(
+                    (h) => `
+                    <tr>
+                      <td>
+                        <strong>${escapeHtml(h.subjectName)}</strong><br />
+                        <span class="muted">${escapeHtml(h.quizTitle)}</span>
+                      </td>
+                      <td><span class="badge badge-blue">${formatModeLabel(h.mode)}</span></td>
+                      <td>${h.answeredCount}/${h.totalQuestions} câu</td>
+                      <td>${h.score !== null ? `<strong>${h.score} / 10</strong>` : '—'}</td>
+                      <td>${h.submittedAt ? '<span class="badge badge-green">Đã nộp</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
+                      <td>
+                        <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">
+                          ${h.submittedAt ? 'Xem kết quả' : 'Tiếp tục'}
+                        </button>
+                      </td>
+                    </tr>
+                  `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+    root.innerHTML = `
+      ${renderToast()}
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2>Danh sách môn học</h2>
+          <p class="muted" style="margin:4px 0 0;">Toàn bộ đề, đảo đáp án, tính giờ và chấm điểm được xử lý an toàn trên Server Node.js.</p>
+        </div>
+      </div>
+      <div class="grid-subjects">${cardsHtml}</div>
+
+      <div class="section-header">
+        <h2>Lịch sử làm bài gần đây</h2>
+      </div>
+      <div class="card">${historyHtml}</div>
+    `;
+
+    root.querySelectorAll('[data-open-subject]').forEach((btn) => {
+      btn.onclick = () => loadSubject(btn.getAttribute('data-open-subject'));
+    });
+    root.querySelectorAll('[data-review-subject-wrong]').forEach((btn) => {
+      btn.onclick = () =>
+        startSession({
+          subjectSlug: btn.getAttribute('data-review-subject-wrong'),
+          mode: 'wrong_review',
+          shuffleQuestions: true,
+          shuffleOptions: true,
+        });
+    });
+    root.querySelectorAll('[data-open-session]').forEach((btn) => {
+      btn.onclick = () => loadSession(btn.getAttribute('data-open-session'));
+    });
+  }
+
+  function renderSubject() {
+    const data = state.currentSubjectData;
+    if (!data) return;
+    const { subject, quizzes } = data;
+
+    const quizzesHtml =
+      quizzes.length === 0
+        ? `
+          <div class="card">
+            <p style="margin-top:0;">Môn <strong>${escapeHtml(subject.name)}</strong> chưa có bộ đề nào.</p>
+            <button class="btn btn-primary btn-sm" id="goUploadFromSubjectBtn">Mở trang Quản trị để thêm đề .md</button>
+          </div>
+        `
+        : quizzes
+            .map((qz) => {
+              const chapterOptions = qz.chapters
+                .map(
+                  (c) =>
+                    `<option value="${c.id}">${escapeHtml(c.title)} (${c.questionCount} câu)</option>`
+                )
+                .join('');
+
+              return `
+                <div class="card" data-quiz-card="${qz.id}">
+                  <div class="quiz-row">
+                    <div>
+                      <h3 style="margin:0 0 6px;">${escapeHtml(qz.title)}</h3>
+                      <div class="badges">
+                        <span class="badge badge-blue">${qz.totalQuestions} câu hỏi</span>
+                        <span class="badge">${qz.chapters.length} phần/chương</span>
+                        ${qz.attemptedCount > 0 ? `<span class="badge badge-green">Đã làm: ${qz.attemptedCount}</span>` : ''}
+                        ${qz.wrongCount > 0 ? `<span class="badge badge-red">Đang sai: ${qz.wrongCount}</span>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="quiz-config">
+                    <select class="cfg-mode" data-qid="${qz.id}">
+                      <option value="practice">Ôn tập (Chấm ngay từng câu)</option>
+                      <option value="exam">Thi thử (Nộp bài mới chấm)</option>
+                      <option value="random">Đề ngẫu nhiên</option>
+                      ${qz.wrongCount > 0 ? `<option value="wrong_review">Ôn ${qz.wrongCount} câu sai</option>` : ''}
+                    </select>
+                    <select class="cfg-chapter" data-qid="${qz.id}">
+                      <option value="all">Tất cả chương (${qz.totalQuestions} câu)</option>
+                      ${chapterOptions}
+                    </select>
+                    <label class="muted">
+                      Số câu:
+                      <input type="number" class="cfg-limit" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${Math.min(qz.examQuestionCount || 40, qz.totalQuestions)}" style="width:76px;" />
+                    </label>
+                    <label class="muted">
+                      Phút:
+                      <input type="number" class="cfg-mins" data-qid="${qz.id}" min="0" max="300" value="${Math.round((qz.timeLimitSec || 2700) / 60)}" style="width:72px;" />
+                    </label>
+                    <label class="muted"><input type="checkbox" class="cfg-shuffle-q" data-qid="${qz.id}" /> Đảo câu</label>
+                    <label class="muted"><input type="checkbox" class="cfg-shuffle-o" data-qid="${qz.id}" checked /> Đảo A/B/C/D</label>
+                    <button class="btn btn-primary btn-sm" data-start-quiz="${qz.id}">Bắt đầu làm bài</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+
+    root.innerHTML = `
+      ${renderToast()}
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <button class="btn btn-outline btn-sm" id="backHomeBtn">← Tất cả môn học</button>
+          <h2 style="margin-top:10px;">${escapeHtml(subject.name)}</h2>
+        </div>
+      </div>
+      <div class="quiz-list">${quizzesHtml}</div>
+    `;
+
+    document.getElementById('backHomeBtn').onclick = loadHome;
+    const goUpBtn = document.getElementById('goUploadFromSubjectBtn');
+    if (goUpBtn) goUpBtn.onclick = openAdmin;
+
+    root.querySelectorAll('.cfg-mode').forEach((sel) => {
+      sel.onchange = () => {
+        const qid = sel.getAttribute('data-qid');
+        const limitInput = root.querySelector(`.cfg-limit[data-qid="${qid}"]`);
+        const minsInput = root.querySelector(`.cfg-mins[data-qid="${qid}"]`);
+        if (sel.value === 'practice' || sel.value === 'wrong_review') {
+          limitInput.disabled = true;
+          minsInput.value = '0';
+        } else if (sel.value === 'exam') {
+          limitInput.disabled = true;
+          if (minsInput.value === '0') minsInput.value = '45';
+        } else {
+          limitInput.disabled = false;
+          if (minsInput.value === '0') minsInput.value = '45';
+        }
+      };
+      sel.onchange();
+    });
+
+    root.querySelectorAll('[data-start-quiz]').forEach((btn) => {
+      btn.onclick = async () => {
+        const qid = Number(btn.getAttribute('data-start-quiz'));
+        const mode = root.querySelector(`.cfg-mode[data-qid="${qid}"]`).value;
+        const chVal = root.querySelector(`.cfg-chapter[data-qid="${qid}"]`).value;
+        const limitVal = Number(root.querySelector(`.cfg-limit[data-qid="${qid}"]`).value);
+        const minsVal = Number(root.querySelector(`.cfg-mins[data-qid="${qid}"]`).value);
+        const shuffleQuestions = root.querySelector(`.cfg-shuffle-q[data-qid="${qid}"]`).checked;
+        const shuffleOptions = root.querySelector(`.cfg-shuffle-o[data-qid="${qid}"]`).checked;
+
+        try {
+          await startSession({
+            quizId: qid,
+            mode,
+            chapterIds: chVal === 'all' ? [] : [Number(chVal)],
+            limit: mode === 'random' ? limitVal : undefined,
+            shuffleQuestions,
+            shuffleOptions,
+            timeLimitSec: minsVal > 0 ? minsVal * 60 : null,
+          });
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    });
+  }
+
+  function getFilteredSessionQuestions(session) {
+    const f = state.sessionFilter;
+    const kw = f.search.trim().toLowerCase();
+    return session.questions.filter((q) => {
+      if (f.chapterId !== 'all' && String(q.chapterId) !== f.chapterId) return false;
+      if (f.onlyUnanswered && q.pickedOptionIds.length > 0) return false;
+      if (f.onlyWrong) {
+        if (q.isCorrect !== false) return false;
+      }
+      if (kw) {
+        const inStem = q.stemMd.toLowerCase().includes(kw);
+        const inOpts = q.options.some((o) => o.textMd.toLowerCase().includes(kw));
+        const inNum = `câu ${q.num}`.includes(kw) || `#${q.index}`.includes(kw);
+        if (!inStem && !inOpts && !inNum) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderSession() {
+    const s = state.currentSession;
+    if (!s) return;
+
+    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isSubmitted = Boolean(s.submittedAt);
+    const filtered = getFilteredSessionQuestions(s);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.sessionFilter.pageSize));
+    if (state.sessionFilter.page > totalPages) state.sessionFilter.page = totalPages;
+
+    const startIdx = (state.sessionFilter.page - 1) * state.sessionFilter.pageSize;
+    const pageItems = filtered.slice(startIdx, startIdx + state.sessionFilter.pageSize);
+
+    const remainingMs = s.expiresAt ? Date.parse(s.expiresAt) - Date.now() : 0;
+
+    const summaryBanner = isSubmitted
+      ? `
+        <div class="card" style="margin-bottom:16px; border-color:#93c5fd; background:#f8fafc;">
+          <div class="quiz-row" style="align-items:center;">
+            <div>
+              <h3 style="margin:0 0 6px;">Kết quả bài làm: <span style="color:var(--primary);">${s.score} / 10 điểm</span></h3>
+              <div class="badges">
+                <span class="badge badge-green">Đúng: ${s.correctCount}/${s.totalQuestions}</span>
+                <span class="badge badge-red">Sai: ${s.wrongCount}</span>
+                <span class="badge">Chưa làm: ${s.totalQuestions - s.answeredCount}</span>
+              </div>
+            </div>
+            <div class="form-row">
+              ${
+                s.wrongCount > 0
+                  ? `<button class="btn btn-danger btn-sm" id="retryWrongBtn">Làm lại ${s.wrongCount} câu sai</button>`
+                  : ''
+              }
+              <button class="btn btn-primary btn-sm" id="backSubjectAfterSubmitBtn">Về chọn đề</button>
+            </div>
+          </div>
+          ${
+            s.chapters.length > 1
+              ? `
+              <div class="table-wrap" style="margin-top:12px;">
+                <table>
+                  <thead>
+                    <tr><th>Phần / Chương</th><th>Tổng</th><th>Đúng</th><th>Sai</th></tr>
+                  </thead>
+                  <tbody>
+                    ${s.chapters
+                      .map(
+                        (c) => `
+                        <tr>
+                          <td>${escapeHtml(c.chapterTitle)}</td>
+                          <td>${c.total}</td>
+                          <td>${c.correct}</td>
+                          <td>${c.wrong}</td>
+                        </tr>
+                      `
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+              : ''
+          }
+        </div>
+      `
+      : '';
+
+    const cardsHtml =
+      pageItems.length === 0
+        ? '<div class="card">Không có câu hỏi nào khớp với bộ lọc hiện tại.</div>'
+        : pageItems
+            .map((q) => {
+              const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
+              const pendingSet = state.pendingMulti[q.questionId];
+              const activePicked = pendingSet
+                ? Array.from(pendingSet)
+                : q.pickedOptionIds;
+
+              const optsHtml = q.options
+                .map((opt) => {
+                  const isPicked = activePicked.includes(opt.optionId);
+                  const isCorrectOpt =
+                    reveal && q.correctOptionIds && q.correctOptionIds.includes(opt.optionId);
+                  let cls = 'opt-btn';
+                  if (reveal) {
+                    if (isCorrectOpt) cls += ' correct';
+                    else if (isPicked) cls += ' wrong';
+                  } else if (isPicked) {
+                    cls += ' selected';
+                  }
+
+                  return `
+                    <button
+                      class="${cls}"
+                      data-q-id="${q.questionId}"
+                      data-q-index="${q.index}"
+                      data-q-type="${q.questionType}"
+                      data-opt-id="${escapeHtml(opt.optionId)}"
+                      ${isSubmitted ? 'disabled' : ''}
+                    >
+                      <span class="opt-key">${escapeHtml(opt.displayKey)}.</span>
+                      <span class="opt-content">${renderMarkdown(opt.textMd)}</span>
+                    </button>
+                  `;
+                })
+                .join('');
+
+              let feedbackHtml = '';
+              if (reveal && (q.pickedOptionIds.length > 0 || isSubmitted)) {
+                const ok = q.isCorrect === true;
+                const correctDisplayKeys = q.options
+                  .filter((o) => q.correctOptionIds && q.correctOptionIds.includes(o.optionId))
+                  .map((o) => o.displayKey)
+                  .join(', ');
+                feedbackHtml = `
+                  <div class="feedback ${ok ? 'ok' : 'err'}">
+                    <div><strong>${
+                      ok
+                        ? '✓ Chính xác!'
+                        : q.pickedOptionIds.length === 0
+                          ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
+                          : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
+                    }</strong></div>
+                    ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
+                  </div>
+                `;
+              }
+
+              return `
+                <div class="card q-card" id="question-card-${q.index}">
+                  <div class="q-header">
+                    <span>${escapeHtml(q.chapterTitle)} • Câu gốc #${q.num}</span>
+                    <span>Câu ${q.index}/${s.totalQuestions}${q.questionType === 'multiple' ? ' • Chọn nhiều đáp án' : ''}</span>
+                  </div>
+                  <div class="q-stem">${renderMarkdown(q.stemMd)}</div>
+                  <div class="options">${optsHtml}</div>
+                  ${
+                    q.questionType === 'multiple' && !isSubmitted
+                      ? `<div style="margin-top:10px;"><button class="btn btn-primary btn-sm" data-confirm-multi="${q.questionId}">Xác nhận câu này</button></div>`
+                      : ''
+                  }
+                  ${feedbackHtml}
+                </div>
+              `;
+            })
+            .join('');
+
+    const paletteHtml = s.questions
+      .map((q) => {
+        const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
+        let cls = 'pal-btn';
+        if (reveal && q.pickedOptionIds.length > 0) {
+          cls += q.isCorrect ? ' correct' : ' wrong';
+        } else if (q.pickedOptionIds.length > 0) {
+          cls += ' answered';
+        }
+        if (state.sessionFilter.focusedIndex === q.index) cls += ' active';
+        return `<button class="${cls}" data-jump-index="${q.index}">${q.index}</button>`;
+      })
+      .join('');
+
+    const pagesHtml =
+      totalPages > 1
+        ? Array.from({ length: totalPages }, (_, idx) => idx + 1)
+            .map(
+              (p) =>
+                `<button class="page-btn ${p === state.sessionFilter.page ? 'active' : ''}" data-page="${p}">${p}</button>`
+            )
+            .join('')
+        : '';
+
+    root.innerHTML = `
+      ${renderToast()}
+      <div class="card sticky-session-bar">
+        <div>
+          <div style="font-weight:700;">${escapeHtml(s.subjectName)} — ${escapeHtml(s.quizTitle)}</div>
+          <div class="badges" style="margin-top:5px;">
+            <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
+            <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
+            ${s.correctCount !== null ? `<span class="badge badge-green">Đúng: ${s.correctCount}</span>` : ''}
+            ${s.wrongCount !== null ? `<span class="badge badge-red">Sai: ${s.wrongCount}</span>` : ''}
+          </div>
+        </div>
+        <div class="form-row">
+          ${s.expiresAt && !isSubmitted ? `<span class="timer-box" id="sessionTimerBox">Còn lại: ${formatDuration(remainingMs)}</span>` : ''}
+          ${!isSubmitted && !isPractice ? `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>` : ''}
+          <button class="btn btn-outline btn-sm" id="backSubjectBtn">Đổi chế độ / Bộ đề</button>
+        </div>
+      </div>
+
+      ${summaryBanner}
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="form-row">
+          <input type="text" id="sessionSearchInput" placeholder="Tìm từ khóa hoặc số câu..." value="${escapeHtml(state.sessionFilter.search)}" style="flex:1; min-width:200px;" />
+          <select id="sessionChapterFilter">
+            <option value="all">Tất cả phần (${s.totalQuestions})</option>
+            ${s.chapters
+              .map(
+                (c) =>
+                  `<option value="${c.chapterId}" ${String(c.chapterId) === state.sessionFilter.chapterId ? 'selected' : ''}>${escapeHtml(c.chapterTitle)} (${c.total})</option>`
+              )
+              .join('')}
+          </select>
+          <label class="muted"><input type="checkbox" id="filterUnanswered" ${state.sessionFilter.onlyUnanswered ? 'checked' : ''} /> Chưa làm</label>
+          <label class="muted"><input type="checkbox" id="filterWrong" ${state.sessionFilter.onlyWrong ? 'checked' : ''} /> Chỉ hiện câu sai</label>
+        </div>
+      </div>
+
+      <div class="session-layout">
+        <div>
+          ${cardsHtml}
+          <div class="pagination">${pagesHtml}</div>
+        </div>
+        <aside class="card palette-card">
+          <div style="font-weight:700; margin-bottom:10px;">Danh sách câu hỏi</div>
+          <div class="palette-grid">${paletteHtml}</div>
+          <p class="muted" style="margin:10px 0 0; font-size:0.78rem;">Mẹo: Dùng phím 1–4 (hoặc A–D) để chọn nhanh đáp án cho câu đang chọn.</p>
+        </aside>
+      </div>
+    `;
+
+    document.getElementById('backSubjectBtn').onclick = () => loadSubject(s.subjectSlug);
+    const backAfterSubmit = document.getElementById('backSubjectAfterSubmitBtn');
+    if (backAfterSubmit) backAfterSubmit.onclick = () => loadSubject(s.subjectSlug);
+
+    const retryWrongBtn = document.getElementById('retryWrongBtn');
+    if (retryWrongBtn) {
+      retryWrongBtn.onclick = () => {
+        const wrongIds = s.questions
+          .filter((q) => q.isCorrect === false)
+          .map((q) => q.questionId);
+        startSession({
+          quizId: s.quizId || undefined,
+          subjectSlug: s.subjectSlug,
+          questionIds: wrongIds,
+          mode: 'practice',
+          shuffleQuestions: true,
+          shuffleOptions: s.shuffleOptions,
+        });
+      };
+    }
+
+    const submitBtn = document.getElementById('submitExamBtn');
+    if (submitBtn) {
+      submitBtn.onclick = async () => {
+        const unanswered = s.totalQuestions - s.answeredCount;
+        if (unanswered > 0 && !confirm(`Bạn còn ${unanswered} câu chưa chọn. Xác nhận nộp bài?`)) {
+          return;
+        }
+        try {
+          state.currentSession = await api(`/api/sessions/${encodeURIComponent(s.id)}/submit`, {
+            method: 'POST',
+          });
+          clearTimer();
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+
+    document.getElementById('sessionSearchInput').oninput = (e) => {
+      state.sessionFilter.search = e.target.value;
+      state.sessionFilter.page = 1;
+      render();
+      const input = document.getElementById('sessionSearchInput');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    };
+    document.getElementById('sessionChapterFilter').onchange = (e) => {
+      state.sessionFilter.chapterId = e.target.value;
+      state.sessionFilter.page = 1;
+      render();
+    };
+    document.getElementById('filterUnanswered').onchange = (e) => {
+      state.sessionFilter.onlyUnanswered = e.target.checked;
+      state.sessionFilter.page = 1;
+      render();
+    };
+    document.getElementById('filterWrong').onchange = (e) => {
+      state.sessionFilter.onlyWrong = e.target.checked;
+      state.sessionFilter.page = 1;
+      render();
+    };
+
+    root.querySelectorAll('.opt-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        const qId = Number(btn.getAttribute('data-q-id'));
+        const qIdx = Number(btn.getAttribute('data-q-index'));
+        const qType = btn.getAttribute('data-q-type');
+        const optId = btn.getAttribute('data-opt-id');
+        state.sessionFilter.focusedIndex = qIdx;
+
+        if (qType === 'multiple') {
+          const existingQ = s.questions.find((x) => x.questionId === qId);
+          if (!state.pendingMulti[qId]) {
+            state.pendingMulti[qId] = new Set(existingQ ? existingQ.pickedOptionIds : []);
+          }
+          if (state.pendingMulti[qId].has(optId)) {
+            state.pendingMulti[qId].delete(optId);
+          } else {
+            state.pendingMulti[qId].add(optId);
+          }
+          render();
+          return;
+        }
+
+        await handleAnswerSubmit(qId, [optId]);
+      };
+    });
+
+    root.querySelectorAll('[data-confirm-multi]').forEach((btn) => {
+      btn.onclick = async () => {
+        const qId = Number(btn.getAttribute('data-confirm-multi'));
+        const set = state.pendingMulti[qId];
+        if (!set || set.size === 0) {
+          showToast('warning', 'Hãy chọn ít nhất 1 phương án trước khi xác nhận.');
+          return;
+        }
+        await handleAnswerSubmit(qId, Array.from(set));
+        delete state.pendingMulti[qId];
+      };
+    });
+
+    root.querySelectorAll('[data-page]').forEach((btn) => {
+      btn.onclick = () => {
+        state.sessionFilter.page = Number(btn.getAttribute('data-page'));
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    });
+
+    root.querySelectorAll('[data-jump-index]').forEach((btn) => {
+      btn.onclick = () => {
+        const targetIdx = Number(btn.getAttribute('data-jump-index'));
+        state.sessionFilter.focusedIndex = targetIdx;
+        state.sessionFilter.search = '';
+        state.sessionFilter.onlyWrong = false;
+        state.sessionFilter.onlyUnanswered = false;
+        state.sessionFilter.chapterId = 'all';
+        const pos = s.questions.findIndex((q) => q.index === targetIdx);
+        if (pos !== -1) {
+          state.sessionFilter.page = Math.floor(pos / state.sessionFilter.pageSize) + 1;
+        }
+        render();
+        const card = document.getElementById(`question-card-${targetIdx}`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+    });
+  }
+
+  async function handleAnswerSubmit(questionId, selectedOptionIds) {
+    const s = state.currentSession;
+    if (!s || s.submittedAt) return;
+    try {
+      const res = await api(`/api/sessions/${encodeURIComponent(s.id)}/answer`, {
+        method: 'POST',
+        body: JSON.stringify({ questionId, selectedOptionIds }),
+      });
+
+      const q = s.questions.find((x) => x.questionId === questionId);
+      if (q) {
+        const wasUnanswered = q.pickedOptionIds.length === 0;
+        q.pickedOptionIds = res.pickedOptionIds;
+        if (wasUnanswered) s.answeredCount += 1;
+
+        if ('isCorrect' in res) {
+          q.isCorrect = res.isCorrect;
+          q.correctOptionIds = res.correctOptionIds;
+          q.refMd = res.refMd;
+
+          s.correctCount = s.questions.filter((x) => x.isCorrect === true).length;
+          s.wrongCount = s.questions.filter((x) => x.isCorrect === false).length;
+        }
+      }
+      render();
+    } catch (err) {
+      showToast('error', err.message);
+      await loadSession(s.id);
+    }
+  }
+
+  function renderAdmin() {
+    if (!state.admin.authenticated) {
+      root.innerHTML = `
+        ${renderToast()}
+        <div class="card" style="max-width:440px; margin:30px auto;">
+          <h2 style="margin-top:0;">Đăng nhập Quản trị (Admin)</h2>
+          <p class="muted">Đăng nhập để đồng bộ thư mục <code>quiz_doc/</code>, thêm môn học, upload file Markdown và chỉnh sửa câu hỏi.</p>
+          <form id="adminLoginForm">
+            <div class="form-group">
+              <label>Tên đăng nhập</label>
+              <input type="text" id="adminUsername" value="admin" style="width:100%;" required />
+            </div>
+            <div class="form-group">
+              <label>Mật khẩu</label>
+              <input type="password" id="adminPassword" placeholder="Mặc định: admin123" style="width:100%;" required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Đăng nhập</button>
+          </form>
+        </div>
+      `;
+
+      document.getElementById('adminLoginForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('adminUsername').value;
+        const password = document.getElementById('adminPassword').value;
+        try {
+          await api('/api/admin/login', {
+            method: 'POST',
+            body: JSON.stringify({ username, password }),
+          });
+          showToast('success', 'Đăng nhập Admin thành công.');
+          await openAdmin();
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+      return;
+    }
+
+    const subjOptions = state.subjects
+      .map((s) => `<option value="${escapeHtml(s.slug)}">${escapeHtml(s.name)} (${s.quizCount} đề)</option>`)
+      .join('');
+
+    let tabBody = '';
+
+    if (state.admin.tab === 'upload') {
+      const p = state.admin.preview;
+      const previewHtml = p
+        ? `
+          <div class="card" style="margin-top:16px; background:#f8fafc;">
+            <h3 style="margin-top:0;">Kết quả kiểm tra (Preview): ${escapeHtml(p.title)}</h3>
+            <div class="badges" style="margin-bottom:10px;">
+              <span class="badge badge-blue">${p.totalQuestions} câu hỏi</span>
+              <span class="badge">${p.chapters.length} phần/chương</span>
+              <span class="badge ${p.canPublish ? 'badge-green' : 'badge-red'}">
+                ${p.canPublish ? 'Hợp lệ — Sẵn sàng Publish' : 'Còn lỗi — Chưa thể Publish'}
+              </span>
+            </div>
+            ${
+              p.issues.length > 0
+                ? `<div class="alert ${p.canPublish ? 'alert-warning' : 'alert-error'}">
+                    <strong>Cảnh báo / Lỗi (${p.issues.length}):</strong>
+                    <ul style="margin:6px 0 0 18px;">
+                      ${p.issues.slice(0, 15).map((iss) => `<li>${escapeHtml(iss.message)}</li>`).join('')}
+                    </ul>
+                  </div>`
+                : ''
+            }
+            <div style="max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+              ${p.previewQuestions
+                .slice(0, 10)
+                .map(
+                  (pq) => `
+                  <div class="card" style="padding:10px;">
+                    <div class="muted">Câu ${pq.num} • ${escapeHtml(pq.chapterTitle)} • Đáp án đúng: <strong>${escapeHtml(pq.correctOrigKeys.join(', '))}</strong></div>
+                    <div style="margin-top:4px;">${renderMarkdown(pq.stemMd)}</div>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+            ${
+              p.canPublish
+                ? `<button class="btn btn-primary" id="publishQuizBtn" style="margin-top:12px;">Publish bộ đề vào môn học</button>`
+                : ''
+            }
+          </div>
+        `
+        : '';
+
+      tabBody = `
+        <div class="card">
+          <h3 style="margin-top:0;">Upload / Cập nhật bộ đề Markdown theo môn</h3>
+          <div class="form-row" style="margin-bottom:12px;">
+            <div style="flex:1; min-width:220px;">
+              <label style="display:block; font-weight:600; font-size:0.86rem; margin-bottom:4px;">Chọn môn học</label>
+              <select id="uploadSubjectSlug" style="width:100%;">${subjOptions}</select>
+            </div>
+            <div style="flex:1; min-width:220px;">
+              <label style="display:block; font-weight:600; font-size:0.86rem; margin-bottom:4px;">Tên file (.md)</label>
+              <input type="text" id="uploadFilename" value="bo-de-moi.md" style="width:100%;" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Chọn file .md từ máy (hoặc dán nội dung bên dưới)</label>
+            <input type="file" id="uploadFileInput" accept=".md,.markdown,.txt" />
+          </div>
+          <div class="form-group">
+            <label>Nội dung Markdown</label>
+            <textarea id="uploadMdContent" rows="12" placeholder="# Tên bộ đề&#10;&#10;### Câu 1&#10;Nội dung câu hỏi...&#10;- A. Lựa chọn A&#10;- **B. Lựa chọn B**&#10;&#10;> **Đáp án đúng:** **B.** Lựa chọn B"></textarea>
+          </div>
+          <div class="form-row">
+            <button class="btn btn-primary" id="previewUploadBtn">Preview &amp; Kiểm tra lỗi</button>
+          </div>
+          ${previewHtml}
+        </div>
+      `;
+    } else if (state.admin.tab === 'sync') {
+      const rep = state.admin.syncReport;
+      tabBody = `
+        <div class="card">
+          <h3 style="margin-top:0;">Quản lý Môn học &amp; Đồng bộ từ thư mục <code>quiz_doc/</code></h3>
+          <div class="form-row" style="margin-bottom:16px;">
+            <input type="text" id="newSubjectName" placeholder="Tên môn học mới (VD: Mạng máy tính)..." style="flex:1; min-width:240px;" />
+            <button class="btn btn-outline" id="createSubjectBtn">+ Tạo môn học</button>
+            <button class="btn btn-primary" id="runSyncBtn">Đồng bộ toàn bộ quiz_doc/</button>
+          </div>
+          ${
+            rep
+              ? `
+                <div class="alert alert-success">
+                  Môn học: <strong>${rep.subjectsTotal}</strong> (mới: ${rep.subjectsCreated}) |
+                  Bộ đề: <strong>${rep.quizzesProcessed}</strong> (mới: ${rep.quizzesCreated}, cập nhật: ${rep.quizzesUpdated}, không đổi: ${rep.quizzesUnchanged}, lỗi: ${rep.quizzesFailed}) |
+                  Tổng câu hỏi: <strong>${rep.questionsTotal}</strong>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Môn</th><th>Bộ đề</th><th>Trạng thái</th><th>Số câu</th></tr></thead>
+                    <tbody>
+                      ${rep.details
+                        .map(
+                          (d) => `
+                          <tr>
+                            <td>${escapeHtml(d.subjectName)}</td>
+                            <td>${escapeHtml(d.title)}</td>
+                            <td><span class="badge">${escapeHtml(d.status)}</span></td>
+                            <td>${d.totalQuestions}</td>
+                          </tr>
+                        `
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `
+              : '<p class="muted">Nhấn "Đồng bộ toàn bộ quiz_doc/" để quét các file Markdown mới hoặc vừa chỉnh sửa trong thư mục <code>quiz_doc/</code>.</p>'
+          }
+        </div>
+      `;
+    } else if (state.admin.tab === 'edit') {
+      tabBody = `
+        <div class="card">
+          <h3 style="margin-top:0;">Sửa nhanh câu hỏi</h3>
+          <div class="form-row" style="margin-bottom:14px;">
+            <select id="editSubjectSelect">${subjOptions}</select>
+            <select id="editQuizSelect"><option value="">-- Chọn bộ đề --</option></select>
+            <input type="text" id="editSearchInput" placeholder="Tìm số câu hoặc từ khóa..." style="flex:1;" />
+            <button class="btn btn-primary btn-sm" id="loadEditQuestionsBtn">Tải câu hỏi</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${state.admin.editQuestions
+              .slice(0, 40)
+              .map(
+                (q) => `
+                <div class="card" style="padding:12px; background:#f8fafc;">
+                  <div class="quiz-row">
+                    <div style="flex:1;">
+                      <div class="muted">Câu ${q.num} • ${escapeHtml(q.chapterTitle)}</div>
+                      <div>${renderMarkdown(q.stemMd)}</div>
+                    </div>
+                    <button class="btn btn-outline btn-sm" data-edit-q="${q.id}">Sửa câu này</button>
+                  </div>
+                </div>
+              `
+              )
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    const editModalHtml = state.admin.editingQuestion
+      ? (() => {
+          const eq = state.admin.editingQuestion;
+          return `
+            <div class="modal-backdrop">
+              <div class="modal-card">
+                <h3 style="margin-top:0;">Chỉnh sửa Câu ${eq.num}</h3>
+                <div class="form-group">
+                  <label>Nội dung câu hỏi (Markdown / LaTeX / Code)</label>
+                  <textarea id="modalStemMd" rows="4">${escapeHtml(eq.stemMd)}</textarea>
+                </div>
+                ${eq.options
+                  .map(
+                    (o, idx) => `
+                    <div class="form-group">
+                      <label>
+                        <input type="checkbox" class="modal-correct-check" value="${escapeHtml(o.id)}" ${eq.correctOptionIds.includes(o.id) ? 'checked' : ''} />
+                        Phương án ${escapeHtml(o.origKey)} (tick nếu là đáp án đúng)
+                      </label>
+                      <input type="text" class="modal-opt-input" data-opt-idx="${idx}" value="${escapeHtml(o.textMd)}" style="width:100%;" />
+                    </div>
+                  `
+                  )
+                  .join('')}
+                <div class="form-group">
+                  <label>Căn cứ / Giải thích</label>
+                  <textarea id="modalRefMd" rows="2">${escapeHtml(eq.refMd || '')}</textarea>
+                </div>
+                <div class="form-row">
+                  <button class="btn btn-primary" id="saveEditQuestionBtn">Lưu thay đổi</button>
+                  <button class="btn btn-outline" id="closeEditModalBtn">Hủy</button>
+                </div>
+              </div>
+            </div>
+          `;
+        })()
+      : '';
+
+    root.innerHTML = `
+      ${renderToast()}
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2>Trang Quản Trị (${escapeHtml(state.admin.username)})</h2>
+        </div>
+        <div class="form-row">
+          <button class="btn btn-outline btn-sm" id="adminBackHomeBtn">← Trang chủ</button>
+          <button class="btn btn-danger btn-sm" id="adminLogoutBtn">Đăng xuất</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="btn ${state.admin.tab === 'upload' ? 'btn-primary' : 'btn-outline'} btn-sm" data-admin-tab="upload">Upload / Preview đề .md</button>
+        <button class="btn ${state.admin.tab === 'sync' ? 'btn-primary' : 'btn-outline'} btn-sm" data-admin-tab="sync">Môn học &amp; Sync quiz_doc/</button>
+        <button class="btn ${state.admin.tab === 'edit' ? 'btn-primary' : 'btn-outline'} btn-sm" data-admin-tab="edit">Sửa nhanh câu hỏi</button>
+      </div>
+
+      ${tabBody}
+      ${editModalHtml}
+    `;
+
+    document.getElementById('adminBackHomeBtn').onclick = loadHome;
+    document.getElementById('adminLogoutBtn').onclick = async () => {
+      await api('/api/admin/logout', { method: 'POST' });
+      state.admin.authenticated = false;
+      render();
+    };
+
+    root.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        state.admin.tab = btn.getAttribute('data-admin-tab');
+        render();
+      };
+    });
+
+    if (state.admin.tab === 'upload') {
+      const fileInput = document.getElementById('uploadFileInput');
+      const filenameInput = document.getElementById('uploadFilename');
+      const contentArea = document.getElementById('uploadMdContent');
+
+      fileInput.onchange = async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        filenameInput.value = file.name;
+        contentArea.value = await file.text();
+      };
+
+      document.getElementById('previewUploadBtn').onclick = async () => {
+        try {
+          const preview = await api('/api/admin/quizzes/preview', {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: filenameInput.value,
+              content: contentArea.value,
+            }),
+          });
+          state.admin.preview = {
+            ...preview,
+            _filename: filenameInput.value,
+            _content: contentArea.value,
+            _subjectSlug: document.getElementById('uploadSubjectSlug').value,
+          };
+          render();
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+
+      const pubBtn = document.getElementById('publishQuizBtn');
+      if (pubBtn && state.admin.preview) {
+        pubBtn.onclick = async () => {
+          try {
+            const p = state.admin.preview;
+            const res = await api('/api/admin/quizzes/publish', {
+              method: 'POST',
+              body: JSON.stringify({
+                subjectSlug: p._subjectSlug,
+                filename: p._filename,
+                content: p._content,
+                saveToDisk: true,
+              }),
+            });
+            showToast(
+              'success',
+              `Đã publish "${res.title}" (${res.totalQuestions} câu) thành công!`
+            );
+            state.admin.preview = null;
+            const subjRes = await api('/api/subjects');
+            state.subjects = subjRes.subjects || [];
+            render();
+          } catch (err) {
+            showToast('error', err.message);
+          }
+        };
+      }
+    }
+
+    if (state.admin.tab === 'sync') {
+      document.getElementById('createSubjectBtn').onclick = async () => {
+        const name = document.getElementById('newSubjectName').value.trim();
+        if (!name) return;
+        try {
+          await api('/api/admin/subjects', {
+            method: 'POST',
+            body: JSON.stringify({ name }),
+          });
+          const subjRes = await api('/api/subjects');
+          state.subjects = subjRes.subjects || [];
+          showToast('success', `Đã tạo môn "${name}".`);
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+
+      document.getElementById('runSyncBtn').onclick = async () => {
+        try {
+          const rep = await api('/api/admin/sync', { method: 'POST' });
+          state.admin.syncReport = rep;
+          const subjRes = await api('/api/subjects');
+          state.subjects = subjRes.subjects || [];
+          showToast('success', `Đồng bộ xong: ${rep.questionsTotal} câu hỏi.`);
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+
+    if (state.admin.tab === 'edit') {
+      const subjSel = document.getElementById('editSubjectSelect');
+      const quizSel = document.getElementById('editQuizSelect');
+
+      async function populateQuizzesForEdit(slug) {
+        if (!slug) return;
+        const data = await api(`/api/subjects/${encodeURIComponent(slug)}/quizzes`);
+        quizSel.innerHTML = data.quizzes
+          .map(
+            (q) =>
+              `<option value="${q.id}" ${state.admin.editQuizId === q.id ? 'selected' : ''}>${escapeHtml(q.title)} (${q.totalQuestions} câu)</option>`
+          )
+          .join('');
+        if (data.quizzes.length > 0 && !state.admin.editQuizId) {
+          state.admin.editQuizId = data.quizzes[0].id;
+        }
+      }
+
+      subjSel.onchange = () => {
+        state.admin.editQuizId = null;
+        populateQuizzesForEdit(subjSel.value);
+      };
+      populateQuizzesForEdit(subjSel.value);
+
+      document.getElementById('loadEditQuestionsBtn').onclick = async () => {
+        const qid = quizSel.value;
+        if (!qid) return;
+        state.admin.editQuizId = Number(qid);
+        const search = document.getElementById('editSearchInput').value.trim();
+        const res = await api(
+          `/api/admin/quizzes/${qid}/questions?q=${encodeURIComponent(search)}`
+        );
+        state.admin.editQuestions = res.questions || [];
+        render();
+      };
+
+      root.querySelectorAll('[data-edit-q]').forEach((btn) => {
+        btn.onclick = () => {
+          const qid = Number(btn.getAttribute('data-edit-q'));
+          state.admin.editingQuestion = state.admin.editQuestions.find(
+            (q) => q.id === qid
+          );
+          render();
+        };
+      });
+    }
+
+    if (state.admin.editingQuestion) {
+      document.getElementById('closeEditModalBtn').onclick = () => {
+        state.admin.editingQuestion = null;
+        render();
+      };
+      document.getElementById('saveEditQuestionBtn').onclick = async () => {
+        const eq = state.admin.editingQuestion;
+        const stemMd = document.getElementById('modalStemMd').value;
+        const refMd = document.getElementById('modalRefMd').value;
+        const nextOptions = eq.options.map((o, idx) => {
+          const inp = root.querySelector(`.modal-opt-input[data-opt-idx="${idx}"]`);
+          return { ...o, textMd: inp ? inp.value : o.textMd };
+        });
+        const nextCorrectIds = Array.from(
+          root.querySelectorAll('.modal-correct-check:checked')
+        ).map((el) => el.value);
+
+        try {
+          const res = await api(`/api/admin/questions/${eq.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              stemMd,
+              options: nextOptions,
+              correctOptionIds: nextCorrectIds,
+              refMd,
+            }),
+          });
+          const idx = state.admin.editQuestions.findIndex((q) => q.id === eq.id);
+          if (idx !== -1) {
+            state.admin.editQuestions[idx] = {
+              ...state.admin.editQuestions[idx],
+              ...res.question,
+            };
+          }
+          state.admin.editingQuestion = null;
+          showToast('success', `Đã cập nhật Câu ${eq.num}.`);
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+  }
+
+  function render() {
+    if (state.view === 'home') renderHome();
+    else if (state.view === 'subject') renderSubject();
+    else if (state.view === 'session') renderSession();
+    else if (state.view === 'admin') renderAdmin();
+  }
+
+  // Keyboard shortcuts during quiz session
+  document.addEventListener('keydown', (e) => {
+    if (state.view !== 'session' || !state.currentSession || state.currentSession.submittedAt) {
+      return;
+    }
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const s = state.currentSession;
+    const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+    const lower = e.key.toLowerCase();
+
+    if (lower in keyMap) {
+      const q = s.questions.find((x) => x.index === state.sessionFilter.focusedIndex);
+      if (q && q.questionType === 'single' && q.options[keyMap[lower]]) {
+        handleAnswerSubmit(q.questionId, [q.options[keyMap[lower]].optionId]);
+      }
+    } else if (e.key === 'ArrowRight') {
+      if (state.sessionFilter.focusedIndex < s.totalQuestions) {
+        state.sessionFilter.focusedIndex += 1;
+        render();
+      }
+    } else if (e.key === 'ArrowLeft') {
+      if (state.sessionFilter.focusedIndex > 1) {
+        state.sessionFilter.focusedIndex -= 1;
+        render();
+      }
+    }
+  });
+
+  document.getElementById('brandHomeBtn').onclick = loadHome;
+  document.getElementById('navHomeBtn').onclick = loadHome;
+  document.getElementById('navAdminBtn').onclick = openAdmin;
+
+  // Initial route hydration
+  (async function bootstrap() {
+    const path = window.location.pathname;
+    try {
+      if (path === '/admin') {
+        await openAdmin();
+      } else if (path.startsWith('/subjects/')) {
+        const slug = decodeURIComponent(path.replace('/subjects/', ''));
+        await loadSubject(slug);
+      } else if (path.startsWith('/sessions/')) {
+        const id = decodeURIComponent(path.replace('/sessions/', ''));
+        await loadSession(id);
+      } else {
+        await loadHome();
+      }
+    } catch {
+      await loadHome();
+    }
+  })();
+})();

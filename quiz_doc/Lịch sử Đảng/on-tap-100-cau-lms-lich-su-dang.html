@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn tập Trắc nghiệm LMS Lịch sử Đảng CSVN (100 câu)</title>
+  <style>
+    :root {
+      --primary: #b91c1c;
+      --primary-dark: #991b1b;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --correct-bg: #dcfce7;
+      --correct-border: #16a34a;
+      --wrong-bg: #fee2e2;
+      --wrong-border: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(135deg, #991b1b, #dc2626);
+      color: #fff;
+      padding: 16px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 { font-size: 1.1rem; margin: 0; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input[type="text"], button {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.35);
+      font-size: 0.88rem;
+    }
+    select, input[type="text"] {
+      background: #fff;
+      color: var(--text);
+    }
+    button {
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button:hover { background: rgba(255,255,255,0.28); }
+    button.btn-accent {
+      background: #facc15;
+      color: #1e293b;
+      border: none;
+    }
+    button.btn-accent:hover { background: #eab308; }
+    .stats-bar {
+      max-width: 1120px;
+      margin: 14px auto 0;
+      padding: 10px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.84rem;
+    }
+    .badge-ok { background: #dcfce7; color: #15803d; }
+    .badge-err { background: #fee2e2; color: #b91c1c; }
+    .badge-info { background: #e0f2fe; color: #0369a1; }
+    .badge-warn { background: #fef3c7; color: #b45309; }
+    main {
+      max-width: 1120px;
+      margin: 14px auto 60px;
+      padding: 0 12px;
+    }
+    .q-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .q-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .q-title {
+      font-weight: 600;
+      font-size: 0.98rem;
+      margin-bottom: 10px;
+    }
+    .options {
+      display: grid;
+      gap: 7px;
+    }
+    .opt-btn {
+      text-align: left;
+      background: #f8fafc;
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-weight: 400;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .opt-btn:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background: #f1f5f9;
+    }
+    .opt-btn.selected {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .opt-btn.correct {
+      background: var(--correct-bg) !important;
+      border-color: var(--correct-border) !important;
+      color: #14532d;
+      font-weight: 600;
+    }
+    .opt-btn.wrong {
+      background: var(--wrong-bg) !important;
+      border-color: var(--wrong-border) !important;
+      color: #7f1d1d;
+    }
+    .opt-key {
+      font-weight: 700;
+      min-width: 20px;
+    }
+    .feedback {
+      margin-top: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .pagination button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .pagination button:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+    .pagination button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>Ngân hàng 100 câu trắc nghiệm LMS — Lịch sử Đảng CSVN</h1>
+      <div class="controls">
+        <select id="chapterFilter">
+          <option value="all">Tất cả (100 câu)</option>
+          <option value="1">Phần 1: Câu #1 - #5 (5 câu)</option>
+          <option value="2">Phần 2: Câu #6 - #15 (10 câu)</option>
+          <option value="3">Phần 3: Câu #16 - #20 (5 câu)</option>
+          <option value="4">Phần 4: Câu #21 - #30 (10 câu)</option>
+          <option value="5">Phần 5: Câu #31 - #45 (15 câu)</option>
+          <option value="6">Phần 6: Câu #46 - #55 (10 câu)</option>
+          <option value="7">Phần 7: Câu #56 - #65 (10 câu)</option>
+          <option value="8">Phần 8: Câu #66 - #70 (5 câu)</option>
+          <option value="9">Phần 9: Câu #71 - #80 (10 câu)</option>
+          <option value="10">Phần 10: Câu #81 - #85 (5 câu)</option>
+          <option value="11">Phần 11: Câu #86 - #100 (15 câu)</option>
+        </select>
+        <select id="modeSelect">
+          <option value="practice">Ôn tập (Chấm ngay khi chọn)</option>
+          <option value="exam">Kiểm tra (Nộp bài mới chấm)</option>
+          <option value="random40">Đề thi thử 40 câu ngẫu nhiên</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="Tìm câu hỏi / từ khóa..." />
+        <button class="btn-accent" id="submitExamBtn" style="display:none;">Nộp bài</button>
+        <button id="reshuffleBtn" style="display:none;">Đổi đề khác</button>
+        <button id="shuffleOptsBtn">Trộn đáp án A-D</button>
+        <button id="resetBtn">Xóa tiến độ</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="stats-bar">
+    <div class="badges">
+      <span class="badge badge-info" id="totalCount">Hiển thị: 0 câu</span>
+      <span class="badge badge-warn" id="answeredCount">Đã làm: 0</span>
+      <span class="badge badge-ok" id="correctCount">Đúng: 0</span>
+      <span class="badge badge-err" id="wrongCount">Sai: 0</span>
+    </div>
+    <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+      <label style="cursor:pointer; user-select:none;">
+        <input type="checkbox" id="onlyWrongFilter" /> Chỉ hiện câu sai
+      </label>
+      <label style="cursor:pointer; user-select:none;">
+        <input type="checkbox" id="onlyUnansweredFilter" /> Chưa làm
+      </label>
+    </div>
+  </div>
+
+  <main>
+    <div id="quizContainer"></div>
+    <div class="pagination" id="paginationBar"></div>
+  </main>
+
+  <script>
+    const BASE_QUIZ_DATA = [{"ch": 1, "num": 1, "gid": 1, "q": "Mâu thuẫn chủ yếu trong xã hội Việt Nam đầu thế kỷ XX là mâu thuẫn nào?", "options": {"A": "Mâu thuẫn giữa giai cấp công nhân với giai cấp tư sản", "B": "Mâu thuẫn giữa dân tộc Việt Nam với thực dân Pháp xâm lược và bọn tay sai phản động", "C": "Mâu thuẫn dân tộc và mâu thuẫn giai cấp", "D": "Mâu thuẫn giữa giai cấp nông dân với giai cấp địa chủ phong kiến"}, "ans": "B"}, {"ch": 1, "num": 2, "gid": 2, "q": "Phong trào đấu tranh nào sau đây theo khuynh hướng phong kiến?", "options": {"A": "Phong trào Duy Tân", "B": "Khởi nghĩa Yên Bái", "C": "Phong trào Đông Du", "D": "Phong trào Cần Vương"}, "ans": "D"}, {"ch": 1, "num": 3, "gid": 3, "q": "Ai là người đại diện cho chủ trương đánh đuổi thực dân Pháp giành độc lập dân tộc, khôi phục chủ quyền quốc gia bằng xu hướng bạo động?", "options": {"A": "Vua Hàm Nghi", "B": "Nguyễn Ái Quốc", "C": "Phan Bội Châu", "D": "Phan Chu Trinh"}, "ans": "C"}, {"ch": 1, "num": 4, "gid": 4, "q": "Chọn đáp án đúng nhất chỉ các nhân tố ảnh hưởng đến cách mạng Việt Nam giai đoạn cuối thế kỷ XIX đầu thế kỷ XX?", "options": {"A": "Sự chuyển biến của CNTB từ tự do cạnh tranh sang giai đoạn độc quyền; phong trào đấu tranh mạnh mẽ của giai cấp vô sản và phong trào đấu tranh của các dân tộc thuộc địa; cách mạng tháng Mười Nga thắng lợi.", "B": "Sự chuyển biến của CNTB từ tự do cạnh tranh sang giai đoạn độc quyền; phong trào đấu tranh mạnh mẽ của giai cấp vô sản; cách mạng tháng Mười Nga thắng lợi, Quốc tế cộng sản thành lập", "C": "Sự chuyển biến của CNTB từ tự do cạnh tranh sang giai đoạn độc quyền; phong trào đấu tranh của các dân tộc thuộc địa; cách mạng tháng Mười Nga thắng lợi, Quốc tế cộng sản thành lập", "D": "Sự chuyển biến của CNTB từ tự do cạnh tranh sang giai đoạn độc quyền; phong trào đấu tranh mạnh mẽ của giai cấp vô sản; phong trào đấu tranh của các dân tộc thuộc địa; cách mạng tháng Mười Nga thắng lợi và Quốc tế cộng sản thành lập"}, "ans": "D"}, {"ch": 1, "num": 5, "gid": 5, "q": "Ưu điểm trong phong trào đấu tranh của giai cấp tư sản và tầng lớp tiểu tư sản những năm 1919 - 1930 là gì?", "options": {"A": "Tích cực chống Pháp và địa chủ phong kiến", "B": "Tích cực chống địa chủ phong kiến và thức tỉnh lòng yêu nước của nhân dân", "C": "Tích cực chống Pháp và thức tỉnh lòng yêu nước của nhân dân", "D": "Tích cực chống địa chủ phong kiến và kêu gọi nhân dân đấu tranh"}, "ans": "C"}, {"ch": 2, "num": 1, "gid": 6, "q": "Chiến lược cơ bản của cách mạng Việt Nam được Nguyễn Ái Quốc trình bày trong tài liệu nào dưới đây?", "options": {"A": "Tạp chí thư tín quốc tế", "B": "Tác phẩm “Đường cách mệnh”", "C": "Tác phẩm “Bản án chế độ thực dân Pháp”", "D": "Báo “Người cùng khổ”"}, "ans": "B"}, {"ch": 2, "num": 2, "gid": 7, "q": "Hoạt động nào dưới đây của Nguyễn Ái Quốc có ý nghĩa là sự chuẩn bị về mặt tổ chức cho việc thành lập Đảng Cộng sản Việt Nam?", "options": {"A": "Chủ trì Hội nghị hợp nhất các tổ chức cộng sản", "B": "Thành lập “Hội Liên hiệp các dân tộc thuộc địa”", "C": "Tham gia sáng lập “Đảng Cộng sản Pháp”", "D": "Thành lập “Hội Việt Nam cách mạng Thanh niên”"}, "ans": "D"}, {"ch": 2, "num": 3, "gid": 8, "q": "“Hội Việt Nam cách mạng thanh niên” đã phân hóa thành những Đảng nào sau đây?", "options": {"A": "Đông Dương cộng sản liên đoàn và An Nam cộng sản Đảng", "B": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng", "C": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "D": "Đảng cộng sản Đông dương và An Nam cộng sản Đảng"}, "ans": "B"}, {"ch": 2, "num": 4, "gid": 9, "q": "Tác phẩm nào dưới đây của Nguyễn Ái Quốc đã vạch trần tội ác của thực dân Pháp trong quá trình chuẩn bị về tư tưởng, chính trị cho việc thành lập Đảng?", "options": {"A": "“Bản án chế độ thực dân Pháp”", "B": "“Yêu sách của nhân dân An Nam”", "C": "Cương lĩnh đầu tiên của Đảng", "D": "“Đường Kách mệnh”"}, "ans": "A"}, {"ch": 2, "num": 5, "gid": 10, "q": "Các tổ chức nào dưới đây đã tham dự Hội nghị hợp nhất các tổ chức cộng sản do Nguyễn Ái Quốc chủ trì năm 1930?", "options": {"A": "Đông Dương cộng sản liên đoàn và An Nam cộng sản Đảng", "B": "Đảng cộng sản Đông dương và An Nam cộng sản Đảng", "C": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "D": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng"}, "ans": "D"}, {"ch": 2, "num": 6, "gid": 11, "q": "Hội Việt Nam Cách mạng Thanh niên thực hiện chủ trương “Vô sản hóa” vào thời điểm nào?", "options": {"A": "Cuối năm 1928 đầu năm 1929", "B": "Cuối năm 1929 đầu năm 1930", "C": "Cuối năm 1926 đầu năm 1927", "D": "Cuối năm 1927 đầu năm 1928"}, "ans": "A"}, {"ch": 2, "num": 7, "gid": 12, "q": "Tổ chức nào dưới đây được xem là tiền thân của Đảng cộng sản Việt Nam?", "options": {"A": "Việt Nam quốc dân Đảng", "B": "Tâm tâm xã", "C": "“Hội Việt Nam cách mạng thanh niên”", "D": "Tân Việt cách mạng đảng"}, "ans": "C"}, {"ch": 2, "num": 8, "gid": 13, "q": "Những hoạt động nào sau đây của Nguyễn Ái Quốc chứng tỏ từ một người yêu nước chân chính Người đã trở thành người cộng sản?", "options": {"A": "Gửi yêu sách đến hội nghị Vecxây, thành lập “Hội liên hiệp thuộc địa”", "B": "Nhận ra những vấn đề quan trọng trong bản “Sơ thảo Lần thứ nhất những Luận cương về vấn đề dân tộc và vấn đề thuộc địa” của Lênin", "C": "Tham gia Đảng xã hội của Pháp", "D": "Bỏ phiếu tán thành gia nhập Quốc tế cộng sản và tham gia sáng lập Đảng cộng sản Pháp"}, "ans": "D"}, {"ch": 2, "num": 9, "gid": 14, "q": "Thành phần tham gia chủ yếu của “Hội Việt Nam Cách mạng thanh niên” từ năm 1925-1927 là lực lượng nào?", "options": {"A": "Học sinh, sinh viên, trí thức Việt Nam yêu nước", "B": "Học sinh, sinh viên, viên chức, trí thức Việt Nam", "C": "Giai cấp công nhân, nông dân Việt Nam", "D": "Giai cấp công nhân, trí thức Việt Nam"}, "ans": "A"}, {"ch": 2, "num": 10, "gid": 15, "q": "Nội dung nào dưới đây thể hiện đúng vai trò của phong trào “vô sản hóa”?", "options": {"A": "Đưa phong trào công nhân từ tự phát chuyển sang tự giác", "B": "Thúc đẩy công nhân trở thành giai cấp lãnh đạo", "C": "Đánh dấu sự trưởng thành lớn mạnh của giai cấp công nhân", "D": "Truyền bá lý luận cách mạng, thúc đẩy phong trào công nhân phát triển"}, "ans": "D"}, {"ch": 3, "num": 1, "gid": 16, "q": "Chủ trương chuyển hướng chỉ đạo chiến lược cách mạng của Đảng được bắt đầu từ Hội nghị Trung ương nào?", "options": {"A": "Hội nghị Ban chấp hành Trung ương lần thứ 7 (11/1940)", "B": "Hội nghị Ban chấp hành Trung ương lần thứ 2 (7/1936)", "C": "Hội nghị Ban chấp hành Trung ương lần thứ 6 (11/1939)", "D": "Hội nghị Ban chấp hành Trung ương lần thứ 8 (5/1941)"}, "ans": "C"}, {"ch": 3, "num": 2, "gid": 17, "q": "Trong bản “Luận cương chính trị” (tháng 10-1930) Đảng xác định ưu tiên thực hiện nhiệm vụ nào trước?", "options": {"A": "Đấu tranh dân tộc và đấu tranh giai cấp", "B": "Đấu tranh giải phóng giai cấp vô sản", "C": "Đấu tranh giải phóng dân tộc", "D": "Đấu tranh giai cấp và cách mạng ruộng đất"}, "ans": "D"}, {"ch": 3, "num": 3, "gid": 18, "q": "Văn kiện nào của Đảng nhấn mạnh “Vấn đề thổ địa là cái cốt của cách mạng tư sản dân quyền”?", "options": {"A": "Luận cương chính trị (10/1930)", "B": "Chính cương vắn tắt, Sách lược vắn tắt (2/1930)", "C": "Đường Cách mệnh (1927)", "D": "Chỉ thị thành lập Hội phản đế Đồng minh (11/1930)"}, "ans": "A"}, {"ch": 3, "num": 4, "gid": 19, "q": "Đâu là nguyên nhân cơ bản nhất quyết định sự bùng nổ của phong trào cách mạng 1930 - 1931?", "options": {"A": "Ảnh hưởng cuộc khủng hoảng kinh tế 1929-1933 làm đời sống nhân dân cơ cực", "B": "Địa chủ phong kiến tay sai tăng cường bóc lột nhân dân Việt Nam", "C": "Thực dân Pháp tiến hành khủng bố trắng sau khởi nghĩa Yên Bái", "D": "Đảng Cộng sản Việt Nam ra đời kịp thời lãnh đạo phong trào đấu tranh"}, "ans": "D"}, {"ch": 3, "num": 5, "gid": 20, "q": "Hình thức đấu tranh chủ yếu trong phong trào vận động dân chủ giai đoạn 1936-1939 là gì?", "options": {"A": "Vũ trang", "B": "Quân sự, chính trị và ngoại giao", "C": "Quân sự và chính trị", "D": "Chính trị"}, "ans": "D"}, {"ch": 4, "num": 1, "gid": 21, "q": "Chủ trương phát động Tổng khởi nghĩa giành chính quyền năm 1945 được Đảng đưa ra trong Hội nghị Trung ương nào sau đây?", "options": {"A": "Hội nghị toàn quốc của Đảng (8/1945)", "B": "Hội nghị mở rộng của Ban thường vụ Trung ương Đảng (9/1945)", "C": "Hội nghị Quân sự cách mạng Bắc Kỳ (4/1945)", "D": "Hội nghị lần thứ VIII của Ban Chấp hành Trung ương Đảng (5/1941)"}, "ans": "A"}, {"ch": 4, "num": 2, "gid": 22, "q": "Chỉ thị “Nhật - Pháp bắn nhau và hành động của chúng ta” được thông qua vào thời gian nào?", "options": {"A": "Ngày 9-3-1945", "B": "Ngày 12-3-1945", "C": "Ngày 6-3-1945", "D": "Ngày 14-9-1945"}, "ans": "B"}, {"ch": 4, "num": 3, "gid": 23, "q": "Hội nghị BCH Trung ương Đảng lần thứ 8 (5-1941) xác định nhiệm vụ chủ yếu trước mắt của cách mạng là gì?", "options": {"A": "Giảm tô, giảm thuế, chia lại ruộng đất", "B": "Giải phóng dân tộc", "C": "Giải phóng các dân tộc Đông Dương", "D": "Xóa bỏ giai cấp địa chủ phong kiến, làm cho người cày có ruộng"}, "ans": "B"}, {"ch": 4, "num": 4, "gid": 24, "q": "Trong chỉ thị \"Nhật-Pháp bắn nhau và hành động của chúng ta\", Trung ương Đảng xác định lực lượng nào là kẻ thù của nhân dân Đông Dương lúc đó?", "options": {"A": "Các thế lực phong kiến tay sai", "B": "Thực dân Pháp", "C": "Phát xít Nhật", "D": "Thực dân Pháp và phát xít Nhật"}, "ans": "C"}, {"ch": 4, "num": 5, "gid": 25, "q": "Chủ trương chuyển hướng chỉ đạo chiến lược cách mạng của Đảng được bắt đầu từ Hội nghị Trung ương nào?", "options": {"A": "Hội nghị Ban chấp hành Trung ương lần thứ 2 (7/1936)", "B": "Hội nghị Ban chấp hành Trung ương lần thứ 7 (11/1940)", "C": "Hội nghị Ban chấp hành Trung ương lần thứ 8 (5/1941)", "D": "Hội nghị Ban chấp hành Trung ương lần thứ 6 (11/1939)"}, "ans": "D"}, {"ch": 4, "num": 6, "gid": 26, "q": "Tên gọi của Đảng trong giai đoạn đấu tranh giành chính quyền cách mạng (1939-1945) là gì?", "options": {"A": "Đảng cộng sản Đông Dương", "B": "Đông Dương cộng sản Đảng", "C": "Đảng Lao động Việt Nam", "D": "Đảng cộng sản Việt Nam"}, "ans": "A"}, {"ch": 4, "num": 7, "gid": 27, "q": "Tháng 5/1945, Hội nghị quân sự Bắc kỳ quyết định thống nhất các lực lượng vũ trang, tên gọi là gì?", "options": {"A": "Quân đội nhân dân Việt Nam", "B": "Việt Nam giải phóng quân", "C": "Cứu quốc quân", "D": "Việt Nam tuyên truyền giải phóng quân"}, "ans": "B"}, {"ch": 4, "num": 8, "gid": 28, "q": "Nhận định nào sau đây phản ánh đầy đủ ý nghĩa quan trọng của cách mạng Tháng Tám năm 1945 đối với cách mạng thế giới?", "options": {"A": "Cách mạng giải phóng dân tộc lần đầu tiên giành thắng lợi ở một nước thuộc địa, đã đột phá một khâu quan trọng trong hệ thống thuộc địa của chủ nghĩa đế quốc, mở đầu thời kỳ suy sụp và tan rã của chủ nghĩa thực dân cũ", "B": "Cách mạng giải phóng dân tộc lần đầu tiên giành thắng lợi ở một nước nhỏ bé, đã phá tan xiềng xích của chủ nghĩa đế quốc, mở đầu thời kỳ suy sụp và tan rã của chủ nghĩa thực dân mới", "C": "Cách mạng vô sản lần đầu tiên giành thắng lợi ở một nước thuộc địa, đã đột phá một khâu quan trọng trong hệ thống thuộc địa của chủ nghĩa đế quốc, mở đầu thời kỳ suy sụp và tan rã của chủ nghĩa thực dân cũ", "D": "Cách mạng giải phóng dân tộc lần đầu tiên giành thắng lợi ở một nước thuộc địa, đã đột phá một khâu quan trọng trong hệ thống thuộc địa của chủ nghĩa đế quốc, mở đầu thời kỳ suy sụp và tan rã của chủ nghĩa thực dân mới"}, "ans": "A"}, {"ch": 4, "num": 9, "gid": 29, "q": "Tại sao nói cách mạng tháng Tám có tính chất dân chủ nhưng chưa đầy đủ và sâu sắc?", "options": {"A": "Chưa làm cách mạng ruộng đất, xóa bỏ tàn tích phong kiến", "B": "Chưa giành được độc lập tự do cho nhân dân", "C": "Chưa xóa bỏ hết triều đại phong kiến", "D": "Chưa phát huy tinh thần đoàn kết của nhân dân"}, "ans": "A"}, {"ch": 4, "num": 10, "gid": 30, "q": "Hội nghị lần thứ 8 BCH TU (1941) Đảng đã xác định rõ hình thức đấu tranh là gì?", "options": {"A": "Khởi nghĩa vũ trang", "B": "Đấu tranh vũ trang kết hợp với đấu tranh chính trị", "C": "Thực hiện phương pháp bạo lực cách mạng", "D": "Đấu tranh quân sự, chính trị, ngoại giao"}, "ans": "A"}, {"ch": 5, "num": 1, "gid": 31, "q": "Để khẳng định địa vị pháp lý của Nhà nước Việt Nam Dân chủ Cộng hoà, năm 1946, Đảng đã chủ trương tổ chức hoạt động nào dưới đây?", "options": {"A": "Tổng tuyển cử trong cả nước theo hình thức phổ thông đầu phiếu", "B": "Đưa Đảng ra hoạt động công khai", "C": "Kêu gọi nhân dân đề cử người tài ra giúp nước", "D": "Xây dựng các trụ sở hành chính ở các khu tự do"}, "ans": "A"}, {"ch": 5, "num": 2, "gid": 32, "q": "Sau Cách mạng tháng Tám năm 1945, để giải quyết nạn đói trước mắt, Chủ tịch Hồ Chí Minh và Đảng, Chính phủ đã có biện pháp gì?", "options": {"A": "Tịch thu gạo của người giàu chia cho người nghèo", "B": "Nhường cơm sẻ áo, kêu gọi lập hũ gạo cứu đói", "C": "Cấm dùng gạo, ngô để nấu rượu", "D": "Kêu gọi sự cứu trợ của thế giới"}, "ans": "B"}, {"ch": 5, "num": 3, "gid": 33, "q": "Kẻ thù chính của cách mạng Việt Nam ngay sau Cách mạng tháng Tám - 1945 là lực lượng nào sau đây?", "options": {"A": "Thực dân Pháp", "B": "Thực dân Anh", "C": "Giặc đói và giặc dốt", "D": "Quân Tưởng Giới Thạch và tay sai"}, "ans": "A"}, {"ch": 5, "num": 4, "gid": 34, "q": "Chỉ thị “Kháng chiến kiến quốc” thông qua trong thời gian nào?", "options": {"A": "Ngày 25/11/1946", "B": "Ngày 22/11/1946", "C": "Ngày 25/11/1945", "D": "Ngày 22/11/1945"}, "ans": "C"}, {"ch": 5, "num": 5, "gid": 35, "q": "Cuộc kháng chiến toàn quốc chống thực dân Pháp bùng nổ vào thời gian nào?", "options": {"A": "Đêm ngày 19/12/1946", "B": "Sáng ngày 20/12/1946", "C": "Đêm ngày 18/12/1946", "D": "Đêm ngày 20/12/1946"}, "ans": "A"}, {"ch": 5, "num": 6, "gid": 36, "q": "Nội dung cơ bản của đường lối kháng chiến chống Pháp được Đảng xác định là gì?", "options": {"A": "Kháng chiến toàn dân, toàn diện, tự lực cánh sinh", "B": "Kháng chiến toàn dân, toàn diện, lâu dài, dựa vào sức mình là chính", "C": "Kháng chiến toàn dân, toàn diện, lâu dài, tranh thủ sự giúp đỡ của bạn bè thế giới", "D": "Kháng chiến toàn dân, toàn diện, lâu dài"}, "ans": "B"}, {"ch": 5, "num": 7, "gid": 37, "q": "Sự kiện trực tiếp nào đưa đến quyết định toàn quốc kháng chiến của Đảng và Chính phủ Việt Nam?", "options": {"A": "Pháp tấn công Nam Bộ và Nam Trung bộ", "B": "Pháp chiếm Hải Phòng và Lạng Sơn", "C": "Hội nghị Fontainebleau thất bại", "D": "Pháp gửi tối hậu thư buộc Việt Nam giao quyền kiểm soát thủ đô Hà Nội"}, "ans": "D"}, {"ch": 5, "num": 8, "gid": 38, "q": "Đại hội đại biểu toàn quốc lần thứ II của Đảng (2/1951) đã quyết định đưa Đảng ra hoạt động công khai và đổi tên là gì?", "options": {"A": "Đảng cộng sản Đông Dương", "B": "Đảng Dân chủ", "C": "Đảng Lao động Việt Nam", "D": "Đảng cộng sản Việt Nam"}, "ans": "C"}, {"ch": 5, "num": 9, "gid": 39, "q": "Để giữ vững thành quả cách mạng 1945, Đảng xác định thực hiện hai nhiệm vụ chiến lược gì?", "options": {"A": "Quyết tâm kháng chiến chống Pháp xâm lược và trừng trị bọn nội phản", "B": "Thành lập chính phủ chính thức và thông qua Hiến pháp mới", "C": "Thực hiện nền giáo dục mới và giải quyết nạn đói", "D": "Củng cố, bảo vệ chính quyền cách mạng và ra sức xây dựng chế độ mới"}, "ans": "D"}, {"ch": 5, "num": 10, "gid": 40, "q": "20h 03 phút ngày 19/12/1946, những loạt đại bác đầu tiên bắn vào thành Hà Nội, báo hiệu cuộc kháng chiến toàn quốc bắt đầu. Đó là địa điểm nào?", "options": {"A": "Làng Vạn Phúc", "B": "Pháo Đài Láng", "C": "Ô Cầu Dền", "D": "Chợ Đồng Xuân"}, "ans": "B"}, {"ch": 5, "num": 11, "gid": 41, "q": "Trong “Chính cương của Đảng Lao động Việt Nam”, Đảng đã phát triển và hoàn thiện nhận thức về lực lượng cách mạng không chỉ là công nhân, nông dân mà còn các lực lượng yêu nước khác. Các lực lượng đó được gọi là gì?", "options": {"A": "Vô sản", "B": "Dân chủ", "C": "Nhân dân", "D": "Dân tộc"}, "ans": "C"}, {"ch": 5, "num": 12, "gid": 42, "q": "Trong “Chính cương của Đảng Lao động Việt Nam”, Đảng có nhận thức mới về con đường cách mạng Việt Nam như thế nào?", "options": {"A": "Cách mạng vô sản tiến lên cách mạng XHCN", "B": "Cách mạng giải phóng dân tộc, giải phóng giai cấp", "C": "Cách mạng dân tộc dân chủ nhân dân tiến lên cách mạng XHCN", "D": "Cách mạng dân tộc tiến lên xây dựng CNXH bỏ qua thời kỳ phát triển TBCN"}, "ans": "C"}, {"ch": 5, "num": 13, "gid": 43, "q": "Khó khăn lớn nhất trong lĩnh vực đối ngoại của Nhà nước Việt Nam Dân chủ Cộng hoà, sau Cách mạng Tháng Tám năm 1945 là gì?", "options": {"A": "Chưa có quốc gia nào ủng hộ lập trường độc lập và công nhận địa vị pháp lý về mặt nhà nước của Việt Nam", "B": "Mối quan hệ với các nước khu vực Đông Nam Á chưa được thuận lợi", "C": "Quan hệ với các nước Trung Hoa Dân quốc và Liên Xô chưa được thúc đẩy", "D": "Các nước tư bản bao vây, cấm vận nước ta"}, "ans": "A"}, {"ch": 5, "num": 14, "gid": 44, "q": "Trong “Chính cương của Đảng Lao động Việt Nam” (2-1951), Đảng xác định động lực của cách mạng gồm những giai cấp nào sau đây?", "options": {"A": "Công nhân, nông dân, tiểu tư sản, trí thức", "B": "Công nhân, nông dân, tiểu tư sản, thân sĩ yêu nước", "C": "Công nhân, nông dân, tiểu tư sản, tư sản dân tộc", "D": "Công nhân, nông dân, tư sản dân tộc, địa chủ nhỏ"}, "ans": "C"}, {"ch": 5, "num": 15, "gid": 45, "q": "Nội dung cơ bản của bản Tạm ước Việt - Pháp (14-9-1946) là gì?", "options": {"A": "Nhượng cho Pháp một số quyền lợi chính trị", "B": "Pháp công nhận Việt Nam có chính phủ tự trị nằm trong khối Liên Hiệp Pháp", "C": "Ta nhượng bộ thêm cho Pháp một số quyền lợi kinh tế - văn hoá ở Việt Nam", "D": "Hai bên ngừng bắn ngay ở Nam Bộ"}, "ans": "C"}, {"ch": 6, "num": 1, "gid": 46, "q": "Quân viễn chinh Pháp rút khỏi miền Bắc nước ta vào thời gian nào?", "options": {"A": "Ngày 10/10/1954", "B": "Ngày 15/6/1955", "C": "Ngày 16/5/1955", "D": "Ngày 15/5/1955"}, "ans": "C"}, {"ch": 6, "num": 2, "gid": 47, "q": "Sau khi miền Bắc giải phóng hoàn toàn (1955), Đảng chủ trương xây dựng miền Bắc như thế nào?", "options": {"A": "Tiếp tục thực hiện cách mạng dân tộc dân chủ nhân dân", "B": "Đưa miền Bắc quá độ lên CNXH", "C": "Xây dựng kinh tế kiểu thời chiến", "D": "Xây dựng nền kinh tế thị trường ở miền Bắc"}, "ans": "B"}, {"ch": 6, "num": 3, "gid": 48, "q": "Sau Hiệp định Giơnevơ (1954), Việt Nam rơi vào hoàn cảnh đặc biệt nào?", "options": {"A": "Tình hình chính trị, kinh tế không ổn định", "B": "Thực dân Pháp vẫn chưa chịu rút quân về nước", "C": "Đế quốc Mỹ mang quân ra miền Bắc Việt Nam, thực hiện âm mưu xâm lược", "D": "Đất nước tạm thời chia cắt thành 2 miền với 2 chế độ chính trị khác nhau"}, "ans": "D"}, {"ch": 6, "num": 4, "gid": 49, "q": "Đại hội lần thứ III (1960) của Đảng đã xác định thực hiện công nghiệp hóa bằng biện pháp nào sau đây?", "options": {"A": "Ưu tiên phát triển công nghiệp nhẹ và nông nghiệp, chỉ tập trung một số ngành công nghiệp nặng", "B": "Tập trung sức phát triển Nông nghiệp, dịch vụ", "C": "Ưu tiên phát triển công nghiệp nặng một cách hợp lý, trên cơ sở ra sức phát triển nông nghiệp và công nghiệp nhẹ", "D": "Ưu tiên phát triển công nghiệp nặng một cách hợp lý, đồng thời ra sức phát triển nông nghiệp và công nghiệp nhẹ"}, "ans": "D"}, {"ch": 6, "num": 5, "gid": 50, "q": "Tháng 1-1961 và tháng 2-1962, các Hội nghị của Bộ Chính trị đã xác định phương hướng nào sau đây khi đối phó với “chiến lược chiến tranh đặc biệt” của Mỹ?", "options": {"A": "Chuyển sang thế phòng ngự chờ cơ hội thuận lợi để tiến công", "B": "Đẩy mạnh chiến tranh đến thắng lợi cuối cùng", "C": "Tạm thời thực hiện kế hoạch cầm cự, tiếp tục phát triển lực lượng", "D": "Giữ vững thế chiến lược tiến công của cách mạng miền Nam"}, "ans": "D"}, {"ch": 6, "num": 6, "gid": 51, "q": "Tháng 1-1961 và tháng 2-1962, các Hội nghị của Bộ Chính trị đã xác định phương châm tiến công nào sau đây khi đối phó với “chiến lược chiến tranh đặc biệt” của Mỹ?", "options": {"A": "Tiến công địch chủ yếu ở các vùng nông thôn, miền núi", "B": "Tiến công địch vào những nơi địch sơ hở, suy yếu", "C": "Tiến công địch trên cả ba vùng chiến lược", "D": "Tiến công địch tập trung vào vùng đô thị"}, "ans": "C"}, {"ch": 6, "num": 7, "gid": 52, "q": "Phong trào “Đồng Khởi” của nhân dân miền Nam (1960) lần đầu tiên diễn ra ở địa phương sau đây?", "options": {"A": "Bến Tre", "B": "Cà Mau", "C": "Tây Nguyên", "D": "Cần Thơ"}, "ans": "A"}, {"ch": 6, "num": 8, "gid": 53, "q": "Hình thức đấu tranh chủ yếu của nhân dân miền Nam trong giai đoạn 1954-1958 là gì?", "options": {"A": "Cả đấu tranh vũ trang và đấu tranh chính trị", "B": "Đấu tranh vũ trang", "C": "Đấu tranh ngoại giao", "D": "Đấu tranh chính trị"}, "ans": "D"}, {"ch": 6, "num": 9, "gid": 54, "q": "Giai đoạn 1961-1965, Đảng đã lãnh đạo nhân dân đánh bại chiến lược chiến tranh nào của đế quốc Mỹ?", "options": {"A": "Chiến lược chiến tranh đặc biệt", "B": "Chiến tranh đơn phương", "C": "Chiến lược chiến tranh cục bộ", "D": "Việt Nam hóa chiến tranh"}, "ans": "A"}, {"ch": 6, "num": 10, "gid": 55, "q": "Hội nghị nào mở đường cho phong trào “Đồng khởi” ở miền Nam?", "options": {"A": "Hội nghị Trung ương 13 - khóa II của Đảng (12-1957)", "B": "Hội nghị Trung ương 14 - khóa II của Đảng (11-1958)", "C": "Hội nghị Trung ương 15 - khóa II của Đảng (1-1959)", "D": "Hội nghị Trung ương 12 - khóa II của Đảng (3-1957)"}, "ans": "C"}, {"ch": 7, "num": 1, "gid": 56, "q": "Giai đoạn 1965-1968, Đảng đã lãnh đạo nhân dân đánh bại chiến lược chiến tranh nào của đế quốc Mỹ?", "options": {"A": "Chiến lược chiến tranh cục bộ", "B": "Chiến lược chiến tranh đặc biệt", "C": "Chiến tranh đơn phương", "D": "Việt Nam hóa chiến tranh"}, "ans": "A"}, {"ch": 7, "num": 2, "gid": 57, "q": "Chiến dịch Hồ Chí Minh giải phóng Sài Gòn - Gia Định bắt đầu từ ngày nào?", "options": {"A": "Ngày 5/3/1975", "B": "Ngày 6/1/1975", "C": "Ngày 26/4/1975", "D": "Ngày 4/3/1975"}, "ans": "C"}, {"ch": 7, "num": 3, "gid": 58, "q": "Quá trình đàm phán kí kết hiệp định Pari về chấm dứt chiến tranh, lập lại hòa bình ở Việt Nam diễn ra trong thời gian nào sau đây?", "options": {"A": "Tháng 1/1973", "B": "Từ tháng 4/1972 đến tháng 1/1973", "C": "Từ năm 1970 đến tháng 1/1971", "D": "Từ tháng 5/1968 đến tháng 1/1973"}, "ans": "D"}, {"ch": 7, "num": 4, "gid": 59, "q": "Cuộc tổng tiến công và nổi dậy mùa Xuân năm 1975 bắt đầu bằng chiến dịch nào?", "options": {"A": "Chiến dịch Tây Nguyên", "B": "Chiến dịch đường số 14", "C": "Chiến dịch Huế - Đà Nẵng", "D": "Chiến dịch đường 9 - Nam Lào"}, "ans": "A"}, {"ch": 7, "num": 5, "gid": 60, "q": "Con đường vận tải trên bộ (đường mòn Hồ Chí Minh) còn có tên gọi là gì?", "options": {"A": "Đường 19", "B": "Đường 559", "C": "Đường 1", "D": "Đường 759"}, "ans": "B"}, {"ch": 7, "num": 6, "gid": 61, "q": "Cao trào đánh Mỹ, diệt Ngụy ở miền Nam đã phát triển mạnh mẽ sau chiến thắng quân sự nào?", "options": {"A": "Chiến thắng Ấp Bắc (1963)", "B": "Chiến thắng Vạn Tường (1965)", "C": "Chiến thắng Phước Long (1975)", "D": "Chiến thắng Buôn Mê Thuột (1975)"}, "ans": "B"}, {"ch": 7, "num": 7, "gid": 62, "q": "Chính phủ cách mạng lâm thời Cộng hòa miền Nam Việt Nam được thành lập năm nào?", "options": {"A": "1970", "B": "1969", "C": "1972", "D": "1974"}, "ans": "B"}, {"ch": 7, "num": 8, "gid": 63, "q": "Hội nghị 18 TU Đảng (1/1970) và Hội nghị Bộ chính trị (6/1970) đề chủ trương mới nhằm chống lại chiến lược “Việt Nam hóa chiến tranh”, hướng tiến công chính là vùng nào?", "options": {"A": "Lấy nông thôn làm hướng chính", "B": "Tập trung vào vị trí trọng yếu làm hướng chính", "C": "Tập trung đánh chiếm vùng miền núi", "D": "Lấy đô thị làm hướng chính"}, "ans": "A"}, {"ch": 7, "num": 9, "gid": 64, "q": "Hội nghị Bộ Chính trị đợt 1 (1974) đề ra quyết tâm giải phóng miền Nam trong thời gian nào?", "options": {"A": "Kế hoạch hoàn thành trong năm 1976", "B": "Kế hoạch hai năm 1975-1976", "C": "Trước mùa mưa năm 1975", "D": "Trong năm 1975"}, "ans": "B"}, {"ch": 7, "num": 10, "gid": 65, "q": "Hội nghị nào của BCH Trung ương Đảng đã xác định đường lối đấu tranh chống chiến lược chiến tranh cục bộ của Đế quốc Mỹ?", "options": {"A": "Hội nghị Ban chấp hành Trung ương lần thứ 15 - khóa II (1-1959)", "B": "Hội nghị Ban chấp hành Trung ương lần thứ 11 (3-1965) và Hội nghị Ban chấp hành Trung ương lần thứ 12 (12/1965)", "C": "Hội nghị Bộ Chính trị tháng 1/1961 và tháng 2/1962", "D": "Cả 3 đáp án còn lại đều sai"}, "ans": "B"}, {"ch": 8, "num": 1, "gid": 66, "q": "Hội nghị lần thứ 24 Ban Chấp hành Trung ương Đảng Khoá III (9-1975) đã đề ra nhiệm vụ gì?", "options": {"A": "Hoàn thành thống nhất đất nước về mặt nhà nước", "B": "Xây dựng chủ nghĩa xã hội ở hai miền Bắc - Nam", "C": "Hoàn thành công cuộc khôi phục và phát triển kinh tế sau chiến tranh", "D": "Hiệp thương chính trị thống nhất đất nước"}, "ans": "A"}, {"ch": 8, "num": 2, "gid": 67, "q": "Đâu là mục tiêu cơ bản và cấp bách của cách mạng Việt Nam sau thắng lợi cuộc kháng chiến chống Mỹ năm 1975?", "options": {"A": "Bảo đảm công cuộc xây dựng CNXH đúng định hướng", "B": "Xây dựng nền kinh tế thị trường định hướng XHCN", "C": "Bảo đảm nhu cầu đời sống của nhân dân", "D": "Bảo đảm nền kinh tế vững chắc"}, "ans": "C"}, {"ch": 8, "num": 3, "gid": 68, "q": "Đại hội đại biểu toàn quốc lần thứ IV của Đảng (12/1976) xác định đẩy mạnh công nghiệp hóa bằng cách ưu tiên phát triển ngành kinh tế gì?", "options": {"A": "Nông nghiệp", "B": "Công nghiệp nặng", "C": "Dịch vụ", "D": "Cả 3 đáp án"}, "ans": "B"}, {"ch": 8, "num": 4, "gid": 69, "q": "Đại hội đại biểu toàn quốc lần thứ V của Đảng (1982) xác định chặng đường trước mắt là giữ ổn định, tiến lên cải thiện một bước đời sống vật chất và tinh thần của nhân dân. Chặng đường đó là khoảng thời gian nào?", "options": {"A": "Trong 20 năm đầu xây dựng CNXH", "B": "Thời kỳ 5 năm 1981-1985 và kéo dài đến những năm 1990", "C": "Thời kỳ 5 năm 1981-1985 và kéo dài đến những năm 1995", "D": "Thời kỳ 5 năm 1981-1985"}, "ans": "B"}, {"ch": 8, "num": 5, "gid": 70, "q": "Đại hội nào của Đảng khởi xướng công cuộc đổi mới toàn diện đất nước?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ IX của Đảng (2001)", "B": "Đại hội đại biểu toàn quốc lần thứ VI của Đảng (1986)", "C": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991)", "D": "Đại hội đại biểu toàn quốc lần thứ VIII của Đảng (1996)"}, "ans": "B"}, {"ch": 9, "num": 1, "gid": 71, "q": "Lần đầu tiên Đảng xác định một trong những đặc trưng của CNXH là “Xây dựng nền văn hóa tiên tiến, đậm đà bản sắc dân tộc” tại Đại hội Đảng nào?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991)", "B": "Đại hội đại biểu toàn quốc lần thứ VI của Đảng (1986)", "C": "Đại hội đại biểu toàn quốc lần thứ VIII của Đảng (1996)", "D": "Đại hội đại biểu toàn quốc lần thứ IX của Đảng (2001)"}, "ans": "A"}, {"ch": 9, "num": 2, "gid": 72, "q": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991) đã nêu ra mấy phương hướng lớn xây dựng CNXH?", "options": {"A": "6 phương hướng", "B": "7 phương hướng", "C": "8 phương hướng", "D": "9 phương hướng"}, "ans": "B"}, {"ch": 9, "num": 3, "gid": 73, "q": "Chủ trương lấy “chủ nghĩa Mác Lênin và tư tưởng Hồ Chí Minh là nền tảng tư tưởng, kim chỉ nam cho hành động...” được thông qua lần đầu tiên tại Đại hội Đảng lần thứ mấy?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ XI của Đảng (2011)", "B": "Đại hội đại biểu toàn quốc lần thứ IX của Đảng (2001)", "C": "Đại hội đại biểu toàn quốc lần thứ VIII của Đảng (1996)", "D": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991)"}, "ans": "D"}, {"ch": 9, "num": 4, "gid": 74, "q": "Đảng chủ trương bắt đầu tiến hành công nghiệp hóa, hiện đại hóa đất nước trong nhiệm kỳ Đại hội nào?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ VIII của Đảng (1996)", "B": "Đại hội đại biểu toàn quốc lần thứ IX của Đảng (2001)", "C": "Đại hội đại biểu toàn quốc lần thứ VI của Đảng (1986)", "D": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991)"}, "ans": "A"}, {"ch": 9, "num": 5, "gid": 75, "q": "Xây dựng nền dân chủ XHCN, đảm bảo quyền lực thuộc về nhân dân được thể hiện trong lĩnh vực nào của đường lối đổi mới?", "options": {"A": "Kinh tế", "B": "Chính trị", "C": "Văn hóa", "D": "Xã hội"}, "ans": "B"}, {"ch": 9, "num": 6, "gid": 76, "q": "Đảng nhận định Việt Nam đã thoát ra khỏi khủng hoảng kinh tế - xã hội tại Đại hội nào?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ VIII của Đảng (1996)", "B": "Đại hội đại biểu toàn quốc lần thứ VI của Đảng (1986)", "C": "Đại hội đại biểu toàn quốc lần thứ VII của Đảng (1991)", "D": "Đại hội đại biểu toàn quốc lần thứ IX của Đảng (2001)"}, "ans": "A"}, {"ch": 9, "num": 7, "gid": 77, "q": "Việt Nam trở thành thành viên đầy đủ của Hiệp hội các quốc gia Đông Nam Á năm nào?", "options": {"A": "1994", "B": "1996", "C": "1997", "D": "1995"}, "ans": "D"}, {"ch": 9, "num": 8, "gid": 78, "q": "Việt Nam thiết lập quan hệ ngoại giao với Hoa Kỳ năm nào?", "options": {"A": "1995", "B": "1996", "C": "1997", "D": "1994"}, "ans": "A"}, {"ch": 9, "num": 9, "gid": 79, "q": "Chủ đề của Đại hội đại biểu toàn quốc lần thứ VII (1991) của Đảng là gì?", "options": {"A": "“Đại hội của trí tuệ - đổi mới, dân chủ - kỷ cương - đoàn kết”", "B": "“Tiếp tục sự nghiệp đổi mới, đẩy mạnh công nghiệp hóa, hiện đại hóa vì mục tiêu dân giàu, nước mạnh, xã hội công bằng, văn minh, vững bước đi lên chủ nghĩa xã hội”", "C": "“Tiếp tục nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng, phát huy sức mạnh toàn dân tộc, đẩy mạnh toàn diện công cuộc đổi mới, tạo nền tảng để đến năm 2020 nước ta cơ bản trở thành nước công nghiệp theo hướng hiện đại”", "D": "\"Nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng, phát huy sức mạnh toàn dân tộc, đẩy mạnh toàn diện công cuộc đổi mới, sớm đưa nước ta ra khỏi tình trạng kém phát triển\""}, "ans": "A"}, {"ch": 9, "num": 10, "gid": 80, "q": "Nội dung nào sau đây không đúng với vai trò lãnh đạo của Đảng cộng sản Việt Nam?", "options": {"A": "Đảng lãnh đạo bằng cương lĩnh, chiến lược, các định hướng về chính sách và chủ trương lớn.", "B": "Đảng lãnh đạo bằng công tác tuyên truyền, thuyết phục, vận động, tổ chức, kiểm tra, giám sát và bằng hành động gương mẫu của đảng viên", "C": "Đảng lãnh đạo bằng Hiến pháp và hệ thống pháp luật Việt Nam", "D": "Đảng lãnh đạo thông qua tổ chức đảng và đảng viên hoạt động trong các tổ chức chính trị"}, "ans": "C"}, {"ch": 10, "num": 1, "gid": 81, "q": "Nghị quyết nào sau đây được xem như là “Tuyên ngôn văn hóa” của Đảng trong thời kì CNH-HĐH?", "options": {"A": "Hội nghị giữa nhiệm kỳ (1/1994) Khóa VII", "B": "Hội nghị lần thứ 5 (7/1998) khóa VIII", "C": "Hội nghị lần thứ 6 (2/1999), Khóa VIII", "D": "Hội nghị lần thứ 2 (12/1996), khóa VIII"}, "ans": "B"}, {"ch": 10, "num": 2, "gid": 82, "q": "Hội nghị nào của Ban chấp hành Trung ương Đảng khóa VIII đã thông qua Nghị quyết về “Định hướng chiến lược phát triển giáo dục - đào tạo trong thời kỳ công nghiệp hoá, hiện đại hoá và nhiệm vụ đến năm 2000”?", "options": {"A": "Hội nghị Ban chấp hành Trung ương lần thứ 5 (7/1998)", "B": "Hội nghị Ban chấp hành Trung ương lần thứ 2 (12/1996)", "C": "Hội nghị Ban chấp hành Trung ương lần thứ 3 (6/1997)", "D": "Hội nghị Ban chấp hành Trung ương lần thứ 7 (8/1999)"}, "ans": "B"}, {"ch": 10, "num": 3, "gid": 83, "q": "Đại hội nào của Đảng đã đưa ra phương châm đối ngoại “Việt Nam sẵn sàng là bạn, là đối tác tin cậy của các nước trong cộng đồng quốc tế, phấn đấu vì hòa bình, độc lập, phát triển”?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ VII (1991) của Đảng", "B": "Đại hội đại biểu toàn quốc lần thứ IX (2001) của Đảng", "C": "Đại hội đại biểu toàn quốc lần thứ VIII (1996) của Đảng", "D": "Đại hội đại biểu toàn quốc lần thứ X (2006) của Đảng"}, "ans": "B"}, {"ch": 10, "num": 4, "gid": 84, "q": "Đại hội lần thứ IX (2001) của Đảng đã có nhận thức như thế nào về thành phần kinh tế tư nhân?", "options": {"A": "Thực sự là một trong những động lực của nền kinh tế", "B": "Là một trong những động lực quan trọng của nền kinh tế", "C": "Coi kinh tế tư nhân là bộ phận cấu thành quan trọng của nền kinh tế quốc dân", "D": "Là một trong những động lực của nền kinh tế"}, "ans": "C"}, {"ch": 10, "num": 5, "gid": 85, "q": "Tại sao Đảng xác định tiến hành Công nghiệp hóa - hiện đại hóa đất nước bắt đầu từ năm 1996, tìm đáp án đúng nhất?", "options": {"A": "Do Việt Nam đã thoát khỏi tình trạng khủng hoảng về kinh tế - xã hội", "B": "Do Việt Nam đã trải qua 10 năm đổi mới đất nước", "C": "Do kế hoạch đã đặt ra từ nhiệm kỳ Đại hội trước", "D": "Do Việt Nam đã đạt nhiều thành tựu quan trọng quá trình công nghiệp hóa"}, "ans": "A"}, {"ch": 11, "num": 1, "gid": 86, "q": "Theo quan điểm của Đảng trong Đại hội ĐBTQ lần thứ X (2006), sức mạnh toàn dân tộc bao gồm những lực lượng nào sau đây?", "options": {"A": "Giai cấp công nhân, nông dân, trí thức, các doanh nhân và người lao động", "B": "Đồng bào các dân tộc, các tôn giáo, các tầng lớp nhân dân ở trong nước và người Việt Nam định cư ở nước ngoài", "C": "Đồng bào các dân tộc, các tôn giáo, các tầng lớp nhân dân ở trong nước", "D": "Các giai cấp, tầng lớp, các tôn giáo, nhân dân ở trong nước và người Việt Nam đang sinh sống, học tập, lao động tại nước ngoài"}, "ans": "B"}, {"ch": 11, "num": 2, "gid": 87, "q": "Chủ đề của Đại hội đại biểu toàn quốc lần thứ X (2006) của Đảng là gì?", "options": {"A": "“Tiếp tục nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng, phát huy sức mạnh toàn dân tộc, đẩy mạnh toàn diện công cuộc đổi mới, tạo nền tảng để đến năm 2020 nước ta cơ bản trở thành nước công nghiệp theo hướng hiện đại”", "B": "“Tiếp tục sự nghiệp đổi mới, đẩy mạnh công nghiệp hóa, hiện đại hóa vì mục tiêu dân giàu, nước mạnh, xã hội công bằng, văn minh, vững bước đi lên chủ nghĩa xã hội”", "C": "“Đại hội của trí tuệ - đổi mới, dân chủ - kỷ cương - đoàn kết”", "D": "\"Nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng, phát huy sức mạnh toàn dân tộc, đẩy mạnh toàn diện công cuộc đổi mới, sớm đưa nước ta ra khỏi tình trạng kém phát triển\""}, "ans": "D"}, {"ch": 11, "num": 3, "gid": 88, "q": "Nội dung nào sau đây không thuộc Chủ đề của Đại hội đại biểu toàn quốc lần thứ X (2006) của Đảng?", "options": {"A": "Đẩy mạnh toàn diện công cuộc đổi mới, tạo nền tảng để đến năm 2020 nước ta cơ bản trở thành nước công nghiệp theo hướng hiện đại", "B": "Nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng", "C": "Phát huy sức mạnh toàn dân tộc", "D": "Đẩy mạnh toàn diện công cuộc đổi mới, sớm đưa nước ta ra khỏi tình trạng kém phát triển"}, "ans": "A"}, {"ch": 11, "num": 4, "gid": 89, "q": "Việt Nam đã trở thành thành viên của tổ chức WTO năm nào?", "options": {"A": "Năm 2008", "B": "Năm 2007", "C": "Năm 2006", "D": "Năm 2009"}, "ans": "C"}, {"ch": 11, "num": 5, "gid": 90, "q": "Đại hội đại biểu toàn quốc lần thứ mấy của Đảng xác định vai trò của kinh tế tư nhân “là một trong những động lực của nền kinh tế”?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ X (2006) của Đảng", "B": "Đại hội đại biểu toàn quốc lần thứ IX (2001) của Đảng", "C": "Đại hội đại biểu toàn quốc lần thứ XII (2016) của Đảng", "D": "Đại hội đại biểu toàn quốc lần thứ XI (2011) của Đảng"}, "ans": "A"}, {"ch": 11, "num": 6, "gid": 91, "q": "Tại Đại hội lần thứ XIII (2021), Đảng xác định mục tiêu phấn đấu của Việt Nam, đến năm 2025, kỷ niệm 50 năm giải phóng hoàn toàn miền Nam, thống nhất đất nước là gì?", "options": {"A": "Là nước đang phát triển, có công nghiệp hiện đại, thu nhập trung bình cao", "B": "Là nước đang phát triển, có công nghiệp theo hướng hiện đại, vượt qua mức thu nhập trung bình thấp", "C": "Trở thành nước phát triển, thu nhập cao", "D": "Là nước đang phát triển, có thu nhập cao"}, "ans": "B"}, {"ch": 11, "num": 7, "gid": 92, "q": "Tại Đại hội lần thứ XIII (2021), Đảng xác định mục tiêu phấn đấu của Việt Nam, đến năm 2045, kỷ niệm 100 năm thành lập nước Việt Nam Dân chủ Cộng hòa, nay là nước Cộng hòa xã hội chủ nghĩa Việt Nam là gì?", "options": {"A": "Là nước đang phát triển, có công nghiệp theo hướng hiện đại, vượt qua mức thu nhập trung bình thấp", "B": "Là nước đang phát triển, có công nghiệp hiện đại, thu nhập trung bình cao", "C": "Là nước đang phát triển, có thu nhập cao", "D": "Trở thành nước phát triển, thu nhập cao"}, "ans": "D"}, {"ch": 11, "num": 8, "gid": 93, "q": "Đại hội đại biểu toàn quốc lần thứ mấy của Đảng đưa ra mục tiêu đối ngoại: “Việt Nam là bạn, đối tác tin cậy và thành viên có trách nhiệm trong cộng đồng quốc tế...”?", "options": {"A": "Đại hội đại biểu toàn quốc lần thứ X (2006) của Đảng", "B": "Đại hội đại biểu toàn quốc lần thứ XI (2011) của Đảng", "C": "Đại hội đại biểu toàn quốc lần thứ IX (2001) của Đảng", "D": "Đại hội đại biểu toàn quốc lần thứ XII (2016) của Đảng"}, "ans": "B"}, {"ch": 11, "num": 9, "gid": 94, "q": "Trong nhiệm kỳ Đại hội đại biểu toàn quốc lần thứ X của Đảng (2006), Nghị quyết nào của Đảng bàn về “Chiến lược biển Việt Nam đến năm 2020”?", "options": {"A": "Nghị quyết số 04-NQ/TW - Hội nghị Trung ương lần thứ 3 (8-2006)", "B": "Nghị quyết số 21-NQ/TW -Hội nghị Trung ương lần thứ 6 (1-2008)", "C": "Nghị quyết số 26-NQ/TW - Hội nghị Trung ương lần thứ 7 (8/2008)", "D": "Nghị quyết số 09-NQ/TW ngày 9/2/2007- Hội nghị Trung ương lần thứ 4 (2-2007)"}, "ans": "D"}, {"ch": 11, "num": 10, "gid": 95, "q": "Trong “Cương lĩnh xây dựng đất nước trong thời kỳ quá độ lên CNXH (bổ sung, phát triển năm 2011)”, Đảng xác định mục tiêu xây dựng xã hội Việt Nam như thế nào?", "options": {"A": "Dân giàu, nước mạnh, dân chủ, văn minh", "B": "Dân giàu, nước mạnh, công bằng, dân chủ, văn minh", "C": "Dân giàu, nước mạnh, dân chủ, công bằng, văn minh", "D": "Dân giàu, nước mạnh, công bằng, văn minh"}, "ans": "C"}, {"ch": 11, "num": 11, "gid": 96, "q": "Trong bản “Cương lĩnh xây dựng đất nước trong thời kỳ quá độ lên CNXH (bổ sung, phát triển năm 2011)”, Đảng chủ trương xây dựng Nhà nước như thế nào?", "options": {"A": "Có Nhà nước dân chủ của nhân dân, do nhân dân, vì nhân dân...", "B": "Có Nhà nước pháp quyền XHCN của nhân dân, do nhân dân, vì nhân dân...", "C": "Có Nhà nước của nhân dân, do nhân dân, vì nhân dân...", "D": "Có Nhà nước pháp quyền của nhân dân, do nhân dân, vì nhân dân..."}, "ans": "B"}, {"ch": 11, "num": 12, "gid": 97, "q": "Nghị quyết số 20-NQ/TW năm 2012 Hội nghị Trung ương 6, khóa XI đã xác định lĩnh vực nào sau đây cần được ưu tiên tập trung đầu tư trước một bước trong hoạt động của các ngành, các cấp?", "options": {"A": "Khoa học và công nghệ", "B": "Văn hóa - xã hội", "C": "Giáo dục - đào tạo", "D": "Y tế"}, "ans": "A"}, {"ch": 11, "num": 13, "gid": 98, "q": "Trong Cương lĩnh năm 2011, Đảng rút ra bài học kinh nghiệm về sự lãnh đạo Đảng trong quá trình đổi mới. Đáp án nào sau đây là đúng nhất?", "options": {"A": "Sự lãnh đạo đúng đắn của Đảng là nhân tố hàng đầu quyết định thắng lợi của cách mạng Việt Nam", "B": "Nâng cao năng lực lãnh đạo và sức chiến đấu của Đảng ngang tầm đòi hỏi", "C": "Thường xuyên đổi mới phương thức lãnh đạo của Đảng", "D": "Sự lãnh đạo đúng đắn của Đảng là nhân tố hàng đầu bảo đảm những thắng lợi của cách mạng Việt Nam"}, "ans": "A"}, {"ch": 11, "num": 14, "gid": 99, "q": "Tìm đáp án đúng nhất về một trong tám đặc trưng của CNXH được thể hiện trong Cương lĩnh năm 2011 của Đảng?", "options": {"A": "Con người có cuộc sống ấm no, tự do, hạnh phúc, được phát triển theo khả năng và nhu cầu của mình", "B": "Con người được giải phóng khỏi áp bức, bóc lột, bất công, làm theo năng lực, hưởng theo lao động, có cuộc sống ấm no, tự do, hạnh phúc, có điều kiện phát triển toàn diện cá nhân", "C": "Con người có cuộc sống ấm no, tự do, hạnh phúc, có điều kiện phát triển toàn diện", "D": "Con người được giải phóng khỏi áp bức, bóc lột, bất công, làm theo năng lực, hưởng theo nhu cầu, có cuộc sống ấm no, tự do, hạnh phúc, có điều kiện phát triển toàn diện cá nhân"}, "ans": "C"}, {"ch": 11, "num": 15, "gid": 100, "q": "Hội nghị nào của BCH TƯ Đảng Khóa XI, đưa ra kết luận tiếp tục tăng cường sự lãnh đạo của Đảng đối với công tác phòng, chống tham nhũng, lãng phí?", "options": {"A": "Nghị quyết số 29-NQ/TW, ngày 4/11/2013, Hội nghị Trung ương 8 (khóa XI)", "B": "Nghị quyết số 25-NQ/TW, ngày 03/6/2013, Hội nghị Trung ương 7 (khóa XI)", "C": "Nghị quyết số 12-NQ/TW, ngày 16/01/2012, Hội nghị Trung ương 4 (khóa XI)", "D": "Nghị quyết số 20-NQ/TW BCH (10-2012), Hội nghị Trung ương 6 (khóa XI)"}, "ans": "C"}];
+
+    const ANSWERS_KEY = "lsd_lms_100_answers";
+    const OPTS_KEY = "lsd_lms_100_opt_orders";
+
+    let userAnswers = JSON.parse(localStorage.getItem(ANSWERS_KEY) || "{}");
+    let optOrders = JSON.parse(localStorage.getItem(OPTS_KEY) || "{}");
+    let QUIZ_DATA = [];
+    let examSubmitted = false;
+    let randomSubset = [];
+    let currentPage = 1;
+    const PAGE_SIZE = 50;
+
+    const container = document.getElementById("quizContainer");
+    const paginationBar = document.getElementById("paginationBar");
+    const chapterFilter = document.getElementById("chapterFilter");
+    const modeSelect = document.getElementById("modeSelect");
+    const searchInput = document.getElementById("searchInput");
+    const onlyWrongFilter = document.getElementById("onlyWrongFilter");
+    const onlyUnansweredFilter = document.getElementById("onlyUnansweredFilter");
+    const submitExamBtn = document.getElementById("submitExamBtn");
+    const reshuffleBtn = document.getElementById("reshuffleBtn");
+    const shuffleOptsBtn = document.getElementById("shuffleOptsBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function getQId(item) {
+      return `q${item.gid}`;
+    }
+
+    function rebuildQuizData() {
+      const keys = ["A", "B", "C", "D"];
+      QUIZ_DATA = BASE_QUIZ_DATA.map(item => {
+        const id = getQId(item);
+        const perm = optOrders[id];
+        if (!perm || perm.length !== 4) return item;
+        const newOptions = {};
+        let newAns = item.ans;
+        keys.forEach((k, idx) => {
+          const origKey = perm[idx];
+          newOptions[k] = item.options[origKey];
+          if (origKey === item.ans) newAns = k;
+        });
+        return { ...item, options: newOptions, ans: newAns };
+      });
+    }
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function generateRandom40() {
+      const ch = chapterFilter.value;
+      const pool = ch === "all" ? [...QUIZ_DATA] : QUIZ_DATA.filter(x => String(x.ch) === ch);
+      shuffleArray(pool);
+      randomSubset = pool.slice(0, 40);
+      examSubmitted = false;
+      currentPage = 1;
+    }
+
+    function getFilteredQuestions() {
+      const mode = modeSelect.value;
+      let list = mode === "random40" ? randomSubset : QUIZ_DATA;
+      const ch = chapterFilter.value;
+      const kw = searchInput.value.trim().toLowerCase();
+      const onlyWrong = onlyWrongFilter.checked;
+      const onlyUnans = onlyUnansweredFilter.checked;
+
+      return list.filter(item => {
+        if (mode !== "random40" && ch !== "all" && String(item.ch) !== ch) return false;
+        if (kw) {
+          const inStem = item.q.toLowerCase().includes(kw);
+          const inOpts = Object.values(item.options).some(v => v.toLowerCase().includes(kw));
+          const inNum = (`câu ${item.num}`).includes(kw) || (`#${item.gid}`).includes(kw);
+          if (!inStem && !inOpts && !inNum) return false;
+        }
+        const picked = userAnswers[getQId(item)];
+        if (onlyWrong && (!picked || picked === item.ans)) return false;
+        if (onlyUnans && picked) return false;
+        return true;
+      });
+    }
+
+    function updateStats(list) {
+      let answered = 0, correct = 0, wrong = 0;
+      const mode = modeSelect.value;
+      const reveal = mode === "practice" || examSubmitted;
+
+      list.forEach(item => {
+        const picked = userAnswers[getQId(item)];
+        if (picked) {
+          answered++;
+          if (reveal) {
+            if (picked === item.ans) correct++;
+            else wrong++;
+          }
+        }
+      });
+
+      document.getElementById("totalCount").textContent = `Hiển thị: ${list.length} câu`;
+      document.getElementById("answeredCount").textContent = `Đã làm: ${answered}/${list.length}`;
+      document.getElementById("correctCount").textContent = `Đúng: ${correct}`;
+      document.getElementById("wrongCount").textContent = `Sai: ${wrong}`;
+    }
+
+    function render() {
+      const list = getFilteredQuestions();
+      const mode = modeSelect.value;
+      const reveal = mode === "practice" || examSubmitted;
+
+      submitExamBtn.style.display = (mode === "exam" || mode === "random40") ? "inline-block" : "none";
+      reshuffleBtn.style.display = mode === "random40" ? "inline-block" : "none";
+
+      const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = list.slice(start, start + PAGE_SIZE);
+
+      container.innerHTML = "";
+      pageItems.forEach((item) => {
+        const id = getQId(item);
+        const picked = userAnswers[id];
+        const card = document.createElement("div");
+        card.className = "q-card";
+
+        const header = document.createElement("div");
+        header.className = "q-header";
+        const leftSpan = document.createElement("span");
+        leftSpan.textContent = `Phần ${item.ch} • Câu ${item.num}`;
+        const rightSpan = document.createElement("span");
+        rightSpan.textContent = `#${item.gid}`;
+        header.append(leftSpan, rightSpan);
+        card.appendChild(header);
+
+        const title = document.createElement("div");
+        title.className = "q-title";
+        title.textContent = `Câu ${item.num}: ${item.q}`;
+        card.appendChild(title);
+
+        const optsDiv = document.createElement("div");
+        optsDiv.className = "options";
+
+        ["A", "B", "C", "D"].forEach(key => {
+          if (!item.options[key]) return;
+          const btn = document.createElement("button");
+          btn.className = "opt-btn";
+          if (picked === key) btn.classList.add("selected");
+
+          if (reveal && picked) {
+            if (key === item.ans) btn.classList.add("correct");
+            else if (key === picked && picked !== item.ans) btn.classList.add("wrong");
+          }
+
+          const keySpan = document.createElement("span");
+          keySpan.className = "opt-key";
+          keySpan.textContent = `${key}.`;
+          const valSpan = document.createElement("span");
+          valSpan.textContent = item.options[key];
+          btn.append(keySpan, valSpan);
+
+          btn.onclick = () => {
+            if (mode === "practice" && picked) return;
+            if ((mode === "exam" || mode === "random40") && examSubmitted) return;
+            userAnswers[id] = key;
+            localStorage.setItem(ANSWERS_KEY, JSON.stringify(userAnswers));
+            render();
+          };
+          optsDiv.appendChild(btn);
+        });
+
+        card.appendChild(optsDiv);
+
+        if (reveal && picked) {
+          const fb = document.createElement("div");
+          fb.className = "feedback";
+          if (picked === item.ans) {
+            fb.style.color = "#15803d";
+            fb.textContent = "✓ Chính xác!";
+          } else {
+            fb.style.color = "#b91c1c";
+            fb.textContent = `✕ Sai rồi. Đáp án đúng là: ${item.ans}`;
+          }
+          card.appendChild(fb);
+        }
+
+        container.appendChild(card);
+      });
+
+      paginationBar.innerHTML = "";
+      if (totalPages > 1) {
+        const prevBtn = document.createElement("button");
+        prevBtn.textContent = "← Trang trước";
+        prevBtn.disabled = currentPage === 1;
+        prevBtn.onclick = () => { currentPage--; render(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+        const info = document.createElement("span");
+        info.textContent = `Trang ${currentPage} / ${totalPages}`;
+
+        const nextBtn = document.createElement("button");
+        nextBtn.textContent = "Trang sau →";
+        nextBtn.disabled = currentPage === totalPages;
+        nextBtn.onclick = () => { currentPage++; render(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+        paginationBar.append(prevBtn, info, nextBtn);
+      }
+
+      updateStats(list);
+    }
+
+    chapterFilter.onchange = () => {
+      currentPage = 1;
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+    searchInput.oninput = () => { currentPage = 1; render(); };
+    onlyWrongFilter.onchange = () => { currentPage = 1; render(); };
+    onlyUnansweredFilter.onchange = () => { currentPage = 1; render(); };
+
+    modeSelect.onchange = () => {
+      examSubmitted = false;
+      currentPage = 1;
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+
+    reshuffleBtn.onclick = () => {
+      generateRandom40();
+      render();
+    };
+
+    shuffleOptsBtn.onclick = () => {
+      if (Object.keys(userAnswers).length > 0) {
+        if (!confirm("Trộn lại thứ tự đáp án A/B/C/D sẽ xóa đáp án đã chọn hiện tại. Tiếp tục?")) return;
+      }
+      userAnswers = {};
+      examSubmitted = false;
+      localStorage.removeItem(ANSWERS_KEY);
+      optOrders = {};
+      BASE_QUIZ_DATA.forEach(item => {
+        const id = getQId(item);
+        if (item.gid === 65 || item.gid === 68) {
+          optOrders[id] = [...shuffleArray(["A", "B", "C"]), "D"];
+        } else {
+          optOrders[id] = shuffleArray(["A", "B", "C", "D"]);
+        }
+      });
+      localStorage.setItem(OPTS_KEY, JSON.stringify(optOrders));
+      rebuildQuizData();
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+
+    submitExamBtn.onclick = () => {
+      examSubmitted = true;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    resetBtn.onclick = () => {
+      if (!confirm("Xóa toàn bộ đáp án đã chọn để làm lại từ đầu?")) return;
+      userAnswers = {};
+      examSubmitted = false;
+      localStorage.removeItem(ANSWERS_KEY);
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+
+    rebuildQuizData();
+    render();
+  </script>
+</body>
+</html>

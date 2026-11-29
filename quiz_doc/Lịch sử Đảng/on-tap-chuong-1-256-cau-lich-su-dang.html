@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn tập Chương 1: 1930 – 1945 (256 câu) — Lịch sử Đảng CSVN</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #b91c1c;
+      --primary-hover: #991b1b;
+      --primary-soft: #fef2f2;
+      --success: #15803d;
+      --success-soft: #f0fdf4;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: linear-gradient(135deg, #991b1b, #dc2626);
+      color: #fff;
+      padding: 14px 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .topbar-inner {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    .topbar h1 {
+      margin: 0 0 2px;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .topbar-sub {
+      font-size: 0.84rem;
+      opacity: 0.92;
+      margin-bottom: 10px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input[type="text"], button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 7px 11px;
+      font-size: 0.92rem;
+    }
+    select, input[type="text"] {
+      background: #fff;
+      color: var(--text);
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 190px;
+    }
+    .btn {
+      cursor: pointer;
+      font-weight: 600;
+      border: none;
+      transition: background 0.15s ease;
+    }
+    .btn-light {
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+    .btn-light:hover { background: rgba(255,255,255,0.28); }
+    .btn-gold {
+      background: #fbbf24;
+      color: #78350f;
+    }
+    .btn-gold:hover { background: #f59e0b; }
+
+    .container {
+      max-width: 1000px;
+      margin: 18px auto 60px;
+      padding: 0 16px;
+    }
+    .stats-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+    .badge.good { background: var(--success-soft); color: var(--success); }
+    .badge.bad { background: var(--danger-soft); color: var(--danger); }
+    .badge.done { background: #eff6ff; color: #1d4ed8; }
+
+    .q-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .q-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .q-title {
+      font-size: 1.03rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+      white-space: pre-line;
+    }
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .opt-btn {
+      text-align: left;
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      transition: all 0.12s ease;
+      color: var(--text);
+    }
+    .opt-btn:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background: #f1f5f9;
+    }
+    .opt-key {
+      font-weight: 700;
+      min-width: 24px;
+      color: #475569;
+    }
+    .opt-btn.selected {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .opt-btn.correct {
+      border-color: var(--success);
+      background: var(--success-soft);
+      color: #14532d;
+      font-weight: 600;
+    }
+    .opt-btn.wrong {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      color: #7f1d1d;
+    }
+    .feedback {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 8px;
+    }
+    .feedback.ok { background: var(--success-soft); color: var(--success); }
+    .feedback.err { background: var(--danger-soft); color: var(--danger); }
+
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+    .page-btn {
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .page-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .empty {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+    .filter-checks {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      font-size: 0.88rem;
+    }
+    .filter-checks label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <h1>Trắc nghiệm Lịch sử Đảng CSVN — Chương 1: 1930 – 1945 (256 câu)</h1>
+      <div class="topbar-sub">Nguồn: Chương 1_1930 đến 1945_256 câu.pdf</div>
+      <div class="controls">
+        <select id="chapterFilter">
+          <option value="all">Tất cả (256 câu)</option>
+          <option value="1">Phần 1 (Câu 1 – 50)</option>
+          <option value="2">Phần 2 (Câu 51 – 100)</option>
+          <option value="3">Phần 3 (Câu 101 – 150)</option>
+          <option value="4">Phần 4 (Câu 151 – 200)</option>
+          <option value="5">Phần 5 (Câu 201 – 256)</option>
+        </select>
+        <select id="modeSelect">
+          <option value="practice">Ôn tập (Chấm ngay khi chọn)</option>
+          <option value="exam">Thi thử (Nộp bài mới chấm)</option>
+          <option value="random40">Đề ngẫu nhiên 40 câu</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="Tìm câu hỏi / từ khoá / số câu..." />
+        <button class="btn btn-gold" id="submitExamBtn" style="display:none;">Nộp bài &amp; Chấm điểm</button>
+        <button class="btn btn-light" id="reshuffleBtn" style="display:none;">Đổi đề 40 câu khác</button>
+        <button class="btn btn-light" id="shuffleOptsBtn">Đảo đáp án A/B/C/D</button>
+        <button class="btn btn-light" id="resetBtn">Xóa tiến độ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="stats-bar">
+      <div class="badges" id="statsBadges"></div>
+      <div class="filter-checks">
+        <label><input type="checkbox" id="onlyWrongFilter" /> Chỉ hiện câu sai</label>
+        <label><input type="checkbox" id="onlyUnansweredFilter" /> Chưa làm</label>
+      </div>
+    </div>
+    <div id="quizContainer"></div>
+    <div class="pagination" id="paginationBar"></div>
+  </div>
+
+  <script>
+    const BASE_QUIZ_DATA = [{"ch": 1, "num": 1, "gid": 1, "q": "Cuối thế kỷ 19 đầu thế kỷ XX nguy cơ nào do các nước đế quốc gây ra chi phối trực tiếp đến lịch sử của nhiều nước Châu Á, Châu Phi, trong đó có Việt Nam…", "options": {"A": "sự phát triển vượt bậc của nền kinh tế", "B": "sự hình thành các tổ chức độc quyền", "C": "tăng cường xâm lược thuộc địa", "D": "chuẩn bị chiến tranh để chia lại thị trường thế giới"}, "ans": "C"}, {"ch": 1, "num": 2, "gid": 2, "q": "Năm 1923, Nguyễn Phan Long, Bùi Quang Chiêu đã thành lập tổ chức chính trị nào để tập hợp quần chúng đấu tranh?", "options": {"A": "Việt Nam Quốc dân Đảng", "B": "Đảng Thanh niên", "C": "Đảng lập pháp", "D": "Đảng Lập hiến"}, "ans": "D"}, {"ch": 1, "num": 3, "gid": 3, "q": "Thời gian thực dân Pháp tiến hành khai thác thuộc địa lần thứ nhất ở Việt Nam khi nào?", "options": {"A": "1858-1884", "B": "1884-1896", "C": "1897-1914", "D": "1914-1918"}, "ans": "C"}, {"ch": 1, "num": 4, "gid": 4, "q": "Trong đợt khai thác thuộc địa lần thứ nhất của thực dân Pháp ở nước ta có giai cấp mới nào được hình thành?", "options": {"A": "Giai cấp tư sản", "B": "Giai cấp tư sản và công nhân", "C": "Giai cấp công nhân", "D": "Giai cấp tiểu tư sản"}, "ans": "C"}, {"ch": 1, "num": 5, "gid": 5, "q": "Trước Chiến tranh thế giới thứ nhất, ở Việt Nam có những giai cấp, tầng lớp nào?", "options": {"A": "Địa chủ phong kiến và nông dân", "B": "Địa chủ phong kiến, nông dân, tư sản, tiểu tư sản và công nhân", "C": "Địa chủ phong kiến, nông dân và công nhân", "D": "Địa chủ phong kiến, nông dân và tiểu tư sản"}, "ans": "C"}, {"ch": 1, "num": 6, "gid": 6, "q": "Dưới chế độ thực dân phong kiến, giai cấp nông dân Việt Nam có yêu cầu bức thiết nhất là gì?", "options": {"A": "Độc lập dân tộc", "B": "Ruộng đất", "C": "Quyền bình đẳng nam, nữ", "D": "Được giảm tô, giảm tức"}, "ans": "A"}, {"ch": 1, "num": 7, "gid": 7, "q": "Chọn phương án đúng nhất: Mâu thuẫn cơ bản và chủ yếu ở Việt Nam đầu thế kỷ XX là mâu thuẫn nào?", "options": {"A": "Mâu thuẫn giữa giai cấp nông dân với giai cấp địa chủ phong kiến", "B": "Mâu thuẫn giữa giai cấp công nhân với giai cấp tư sản", "C": "Mâu thuẫn giữa công nhân và nông dân với đế quốc và phong kiến", "D": "Mâu thuẫn giữa toàn thể dân tộc Việt Nam với đế quốc xâm lược và tay sai của chúng"}, "ans": "D"}, {"ch": 1, "num": 8, "gid": 8, "q": "Đặc điểm nổi bật ra đời của giai cấp công nhân Việt Nam như thế nào?", "options": {"A": "Ra đời trước giai cấp tư sản, trong cuộc khai thác thuộc địa lần thứ nhất của thực dân Pháp", "B": "Phần lớn xuất thân từ nông dân", "C": "Chịu sự áp bức và bóc lột của đế quốc, phong kiến và tư sản", "D": "Cả a, b và c"}, "ans": "A"}, {"ch": 1, "num": 9, "gid": 9, "q": "Chọn đáp áp đúng nhất: Những giai cấp bị trị ở Việt Nam dưới chế độ thuộc địa của đế quốc Pháp là:", "options": {"A": "Công nhân và nông dân", "B": "Công nhân, nông dân, tiểu tư sản", "C": "Công nhân, nông dân, tiểu tư sản, tư sản dân tộc", "D": "Công nhân, nông dân, tiểu tư sản, tư sản dân tộc, địa chủ vừa và nhỏ"}, "ans": "D"}, {"ch": 1, "num": 10, "gid": 10, "q": "Khi nào phong trào công nhân Việt Nam hoàn toàn trở thành một phong trào tự giác?", "options": {"A": "Năm 1920 (tổ chức công hội ở Sài Gòn được thành lập)", "B": "Năm 1925 (cuộc bãi công Ba Son)", "C": "Năm 1929 (sự ra đời ba tổ chức cộng sản)", "D": "Năm 1930 (Đảng Cộng sản Việt Nam ra đời)"}, "ans": "D"}, {"ch": 1, "num": 11, "gid": 11, "q": "Nguyễn Ái Quốc lựa chọn con đường giải phóng dân tộc theo khuynh hướng chính trị vô sản vào thời gian nào?", "options": {"A": "1917", "B": "1918", "C": "1919", "D": "1920"}, "ans": "D"}, {"ch": 1, "num": 12, "gid": 12, "q": "Hội Việt Nam Cách mạng Thanh niên đã làm gì để truyền bá mạnh mẽ chủ nghĩa Mác-Lênin vào Việt Nam…", "options": {"A": "bí mật đưa tác phẩm Đường cách mệnh của Nguyễn Ái Quốc về nước", "B": "đưa báo Thanh niên về nước", "C": "thực hiện chủ trương “vô sản hóa”", "D": "đưa lý luận giải phóng dân tộc của Nguyễn Ái Quốc về nước"}, "ans": "C"}, {"ch": 1, "num": 13, "gid": 13, "q": "Báo Đời sống Công nhân là của tổ chức nào?", "options": {"A": "Đảng Xã hội Pháp", "B": "Đảng Cộng sản Pháp", "C": "Tổng Liên đoàn Lao động Pháp", "D": "Hội Liên hiệp thuộc địa"}, "ans": "C"}, {"ch": 1, "num": 14, "gid": 14, "q": "Hội Liên hiệp thuộc địa được thành lập vào năm nào?", "options": {"A": "1920", "B": "1921", "C": "1923", "D": "1924"}, "ans": "B"}, {"ch": 1, "num": 15, "gid": 15, "q": "Nguyễn Ái Quốc đã đọc Sơ thảo lần thứ nhất Luận cương về vấn đề dân tộc và vấn đề thuộc địa khi nào? Ở đâu?", "options": {"A": "7/ 1920 - Liên Xô", "B": "7/ 1920 - Pháp", "C": "7/1920 - Quảng Châu (Trung Quốc)", "D": "8/1920 - Trung Quốc"}, "ans": "B"}, {"ch": 1, "num": 16, "gid": 16, "q": "Sự kiện gắn với hoạt động của Nguyễn Ái Quốc ở Liên Xô đó là…", "options": {"A": "bỏ phiếu tán thành Quốc tế thứ III", "B": "dự đại hội lần thứ 5 của Quốc tế Cộng Sản", "C": "dự đại hội lần thứ 7 của Quốc tế Cộng sản", "D": "viết tác phẩm Bản án chế độ thực dân Pháp"}, "ans": "B"}, {"ch": 1, "num": 17, "gid": 17, "q": "Việt Nam Quang Phục hội chuyển hướng về hoạt động trong nước Việt Nam từ khi…", "options": {"A": "chiến tranh thế giới thứ nhất bùng nổ", "B": "chiến tranh thế giới bước vào giai đoạn quyết liệt", "C": "Việt Nam bị ảnh hưởng nặng nề của chiến tranh thế giới thứ nhất", "D": "chiến tranh thế giới thứ nhất kết thúc"}, "ans": "B"}, {"ch": 1, "num": 18, "gid": 18, "q": "Sự kiện nào được Nguyễn Ái Quốc đánh giá \"như chim én nhỏ báo hiệu mùa Xuân\"?", "options": {"A": "Cách mạng tháng Mười Nga bùng nổ và thắng lợi", "B": "Sự thành lập Đảng Cộng sản Pháp", "C": "Vụ mưu sát tên toàn quyền Méclanh của Phạm Hồng Thái", "D": "Sự thành lập Hội Việt Nam cách mạng Thanh niên"}, "ans": "C"}, {"ch": 1, "num": 19, "gid": 19, "q": "Phong trào đòi trả tự do cho cụ Phan Bội Châu diễn ra sôi nổi năm nào?", "options": {"A": "1924", "B": "1925", "C": "1926", "D": "1927"}, "ans": "B"}, {"ch": 1, "num": 20, "gid": 20, "q": "Nguyễn Ái Quốc từ Liên Xô về Quảng Châu (Trung Quốc) vào thời gian nào?", "options": {"A": "12/1924", "B": "12/1925", "C": "11/1924", "D": "10/1924"}, "ans": "A"}, {"ch": 1, "num": 21, "gid": 21, "q": "Hội Việt Nam Cách mạng Thanh niên thực hiện chủ trương \"vô sản hoá\" khi nào?", "options": {"A": "Cuối năm 1926 đầu năm 1927", "B": "Cuối năm 1927 đầu năm 1928", "C": "Cuối năm 1928 đầu năm 1929", "D": "Cuối năm 1929 đầu năm 1930"}, "ans": "C"}, {"ch": 1, "num": 22, "gid": 22, "q": "Tên chính thức của tổ chức này được đặt tại Đại hội lần thứ nhất ở Quảng Châu (tháng 5-1929) là gì?", "options": {"A": "Việt Nam Thanh niên cách mạng đồng chí Hội", "B": "Hội Việt Nam cách mạng đồng minh", "C": "Hội Việt Nam độc lập đồng minh", "D": "Hội Việt Nam Cách mạng Thanh niên"}, "ans": "D"}, {"ch": 1, "num": 23, "gid": 23, "q": "Việt Nam Quốc dân Đảng được thành lập vào thời gian nào?", "options": {"A": "12/1927", "B": "11/1926", "C": "8/1925", "D": "7/1925"}, "ans": "A"}, {"ch": 1, "num": 24, "gid": 24, "q": "Ai là người đã tham gia sáng lập Việt Nam Quốc dân Đảng 1927?", "options": {"A": "Tôn Quang Phiệt", "B": "Trần Huy Liệu", "C": "Phạm Tuấn Tài", "D": "Phan Bội Châu"}, "ans": "C"}, {"ch": 1, "num": 25, "gid": 25, "q": "Khởi nghĩa Yên Bái nổ ra vào thời gian nào?", "options": {"A": "9-2-1930", "B": "9-3-1930", "C": "3-2-1930", "D": "9-3-1931"}, "ans": "A"}, {"ch": 1, "num": 26, "gid": 26, "q": "Tổ chức cộng sản nào ra đời đầu tiên ở Việt Nam?", "options": {"A": "Hội Việt Nam cách mạng thanh Niên", "B": "Đông Dương cộng sản Đảng", "C": "An Nam cộng sản Đảng", "D": "Đông Dương cộng sản liên đoàn"}, "ans": "B"}, {"ch": 1, "num": 27, "gid": 27, "q": "Chi bộ cộng sản đầu tiên ở Việt Nam được thành lập khi nào?", "options": {"A": "Cuối tháng 3/1929", "B": "Đầu tháng 3/1929", "C": "4/1929", "D": "5/1929"}, "ans": "A"}, {"ch": 1, "num": 28, "gid": 28, "q": "Chi bộ cộng sản đầu tiên gồm mấy đảng viên? Ai làm bí thư chi bộ?", "options": {"A": "5 đảng viên - Bí thư Trịnh Đình Cửu", "B": "6 đảng viên - Bí thư Ngô Gia Tự", "C": "7 đảng viên - Bí thư Trịnh Đình Cửu", "D": "7 đảng viên - Bí thư Trần Văn Cung"}, "ans": "D"}, {"ch": 1, "num": 29, "gid": 29, "q": "Đông Dương Cộng sản Đảng và An Nam Cộng sản Đảng được ra đời từ tổ chức tiền thân nào?", "options": {"A": "Tân Việt cách mạng Đảng", "B": "Hội Việt Nam cách mạng Thanh niên", "C": "Việt Nam cách mạng đồng chí Hội", "D": "Cả A, B và C"}, "ans": "B"}, {"ch": 1, "num": 30, "gid": 30, "q": "Đông Dương cộng sản liên đoàn hợp nhất vào Đảng Cộng sản Việt Nam khi nào?", "options": {"A": "22/2/1930", "B": "24/2/1930", "C": "24/2/1931", "D": "20/2/1931"}, "ans": "B"}, {"ch": 1, "num": 31, "gid": 31, "q": "Quan hệ giữa Tân Việt cách mạng Đảng và Hội Việt Nam Cách mạng Thanh niên là…", "options": {"A": "Tân Việt cử người sang dự các lớp huấn luyện của Thanh niên", "B": "Tân Việt vận động hợp nhất với Thanh niên", "C": "Hội Việt Nam Cách mạng Thanh niên vận động hợp nhất với Tân Việt", "D": "Tân Việt cử người sang dự các lớp huấn luyện của Thanh niên và vận động hợp nhất với Thanh niên"}, "ans": "D"}, {"ch": 1, "num": 32, "gid": 32, "q": "Các cuộc khởi nghĩa trong phong trào Cần Vương ở Việt Nam cuối thế kỷ XIX, cuộc khởi nghĩa diễn ra lâu nhất là…", "options": {"A": "khởi nghĩa Hùng Lĩnh", "B": "khởi nghĩa Ba Đình", "C": "khởi nghĩa Bãi Sậy", "D": "khởi nghĩa Hương Khê"}, "ans": "D"}, {"ch": 1, "num": 33, "gid": 33, "q": "Thành phần lãnh đạo phong trào yêu nước chống Pháp ở Việt Nam đầu thế kỷ XX là…", "options": {"A": "văn thân sĩ phu phong kiến yêu nước", "B": "tầng lớp Nho học trẻ đang trên con đường tư sản hóa", "C": "các sĩ phu yêu nước theo khuynh hướng phong kiến", "D": "những nhà yêu nước đã thức tỉnh với thời cuộc"}, "ans": "B"}, {"ch": 1, "num": 34, "gid": 34, "q": "Ở Việt Nam, giai cấp có trước khi thực dân Pháp tiến hành khai thác thuộc địa là…", "options": {"A": "giai cấp nông dân, địa chủ phong kiến", "B": "giai cấp nông dân, địa chủ phong kiến, thợ thủ công", "C": "giai cấp nông dân, địa chủ phong kiến, tư sản dân tộc", "D": "giai cấp nông dân, địa chủ phong kiến, công nhân"}, "ans": "A"}, {"ch": 1, "num": 35, "gid": 35, "q": "Tổ chức Đông Dương Cộng sản Đảng được thành lập vào thời gian nào?", "options": {"A": "6/1927", "B": "6/1928", "C": "6/1929", "D": "5/1929"}, "ans": "C"}, {"ch": 1, "num": 36, "gid": 36, "q": "Tổ chức An Nam Cộng sản Đảng được thành lập vào thời gian nào?", "options": {"A": "6/1927", "B": "6/1928", "C": "11/1929", "D": "7/1929"}, "ans": "C"}, {"ch": 1, "num": 37, "gid": 37, "q": "Tổ chức Đông Dương Cộng sản liên Đoàn được thành lập vào thời gian nào?", "options": {"A": "7/1927", "B": "9/1929", "C": "2/1930", "D": "3/1930"}, "ans": "B"}, {"ch": 1, "num": 38, "gid": 38, "q": "Thời gian ra bản Tuyên đạt nêu rõ việc thành lập Đông Dương Cộng sản Liên đoàn?", "options": {"A": "7-1929", "B": "9-1929", "C": "10-1929", "D": "1-1930"}, "ans": "B"}, {"ch": 1, "num": 39, "gid": 39, "q": "Ban Thường vụ Trung ương Đảng ra Quyết nghị chấp nhận Đông Dương cộng sản liên đoàn là một bộ phận của Đảng Cộng sản Việt Nam vào thời gian nào?", "options": {"A": "22-2-1930", "B": "20-2-1930", "C": "24-2-1930", "D": "22-3-1930"}, "ans": "C"}, {"ch": 1, "num": 40, "gid": 40, "q": "Do đâu Nguyễn Ái Quốc đã triệu tập và chủ trì Hội nghị thành lập Đảng đầu năm 1930?", "options": {"A": "Được sự uỷ nhiệm của Quốc tế Cộng sản", "B": "Nhận được chỉ thị của Quốc tế Cộng sản", "C": "Sự chủ động của Nguyễn Ái Quốc", "D": "Các tổ chức cộng sản trong nước đề nghị"}, "ans": "C"}, {"ch": 1, "num": 41, "gid": 41, "q": "Đại biểu các tổ chức cộng sản nào đã tham dự Hội nghị thành lập Đảng đầu năm 1930?", "options": {"A": "Đông Dương cộng sản Đảng, An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "B": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng", "C": "An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "D": "Đông Dương cộng sản Đảng và Đông Dương cộng sản liên đoàn"}, "ans": "B"}, {"ch": 1, "num": 42, "gid": 42, "q": "Phong trào do Việt Nam Quốc dân Đảng khởi xướng thuộc khuynh hướng nào trong các khuynh hướng sau?", "options": {"A": "Phong trào yêu nước theo khuynh hướng Cần Vương", "B": "Phong trào yêu nước theo khuynh hướng phong kiến", "C": "Phong trào yêu nước theo khuynh hướng dân chủ tư sản", "D": "Phong trào yêu nước theo khuynh hướng vô sản."}, "ans": "C"}, {"ch": 1, "num": 43, "gid": 43, "q": "Hội nghị Hợp nhất thành lập Đảng CSVN (3/2/1930) thông qua các văn kiện nào sau đây:", "options": {"A": "Chánh cương vắn tắt", "B": "Sách lược vắn tắt", "C": "Điều lệ vắn tắt và Chương trình vắn tắt", "D": "Cả A, B và C"}, "ans": "D"}, {"ch": 1, "num": 44, "gid": 44, "q": "Nội dung nào sau đây nằm trong Cương lĩnh đầu tiên của Đảng?", "options": {"A": "Đánh đổ đế quốc chủ nghĩa Pháp và bọn phong kiến, làm cho nước Nam hoàn toàn độc lập.", "B": "Tư sản dân quyền cách mạng là thời kỳ dự bị để làm xã hội cách mạng.", "C": "Chỉ có giải phóng giai cấp vô sản thì mới giải phóng được dân tộc.", "D": "Đảng có vững cách mạng mới thành công"}, "ans": "A"}, {"ch": 1, "num": 45, "gid": 45, "q": "Cương lĩnh đầu tiên của Đảng đã xác định mục tiêu chiến lược của cách mạng Việt Nam là gì?", "options": {"A": "Làm tư sản dân quyền cách mạng và thổ địa cách mạng để đi tới xã hội cộng sản.", "B": "Xây dựng một nước Việt Nam dân giầu, nước mạnh xã hội công bằng, dân chủ và văn minh.", "C": "Cách mạng tư sản dân quyền - phản đế và điền địa - lập chính quyền của công nông bằng hình thức Xô viết, để dự bị điều kiện đi tới cách mạng xã hội chủ nghĩa.", "D": "Cả A và B."}, "ans": "A"}, {"ch": 1, "num": 46, "gid": 46, "q": "Sau Hội nghị thành lập Đảng, Ban chấp hành Trung ương lâm thời của Đảng được thành lập do ai đứng đầu?", "options": {"A": "Hà Huy Tập", "B": "Trần Phú", "C": "Lê Hồng Phong", "D": "Trịnh Đình Cửu"}, "ans": "D"}, {"ch": 1, "num": 47, "gid": 47, "q": "Vào thời điểm nào Nguyễn Ái Quốc gửi Quốc tế Cộng sản bản Báo cáo về việc thành lập Đảng Cộng sản Việt Nam?", "options": {"A": "ngày 8-2-1930", "B": "Ngày 10-2-1920", "C": "Ngày 18-2-1930", "D": "Ngày 28-2-1930"}, "ans": "C"}, {"ch": 1, "num": 48, "gid": 48, "q": "Văn kiện nào của Đảng đặt nhiệm vụ chống đế quốc lên hàng đầu?", "options": {"A": "Chính cương vắn tắt, Sách lược vắn tắt do Hội nghị thành lập Đảng thông qua", "B": "Luận cương chính trị tháng 10-1930 (Dự án cương lĩnh để thảo luận trong Đảng)", "C": "Thư của Trung ương gửi cho các cấp đảng bộ (12-1930)", "D": "Nghị quyết Đại hội lần thứ nhất của Đảng (3-1935)"}, "ans": "A"}, {"ch": 1, "num": 49, "gid": 49, "q": "Trong các điểm sau, chỉ rõ điểm khác nhau giữa Cương lĩnh chính trị đầu tiên của Đảng và Luận cương chính trị tháng 10-1930 là:", "options": {"A": "Phương hướng chiến lược của cách mạng.", "B": "Chủ trương tập hợp lực lượng cách mạng", "C": "Vai trò lãnh đạo cách mạng.", "D": "Phương pháp cách mạng."}, "ans": "B"}, {"ch": 1, "num": 50, "gid": 50, "q": "Văn kiện nào của Đảng nhấn mạnh \"vấn đề thổ địa là cái cốt của cách mạng tư sản dân quyền\"?", "options": {"A": "Chính cương vắn tắt, Sách lược vắn tắt.", "B": "Chỉ thị thành lập Hội phản đế đồng minh (18-11-1930).", "C": "Luận cương chính trị tháng 10-1930", "D": "Chung quanh vấn đề chính sách mới của Đảng (10-1936)."}, "ans": "C"}, {"ch": 2, "num": 51, "gid": 51, "q": "Lần đầu tiên nhân dân Việt Nam kỷ niệm ngày Quốc tế lao động vào năm nào?", "options": {"A": "1930", "B": "1931", "C": "1936", "D": "1938"}, "ans": "A"}, {"ch": 2, "num": 52, "gid": 52, "q": "Tư tưởng của Việt Nam Quốc dân Đảng chịu ảnh hưởng của tư tưởng nào ở Trung Quốc?", "options": {"A": "chủ nghĩa dân tộc", "B": "chủ nghĩa Tam Dân của Tôn Trung Sơn", "C": "chủ nghĩa Mác-Lênin", "D": "chủ nghĩa dân sinh"}, "ans": "B"}, {"ch": 2, "num": 53, "gid": 53, "q": "Tháng 12 năm 1920, Nguyễn Ái Quốc bỏ phiếu tán thành quốc tế cộng sản và tham gia sáng lập Đảng cộng sản Pháp điều đó khẳng định…", "options": {"A": "Nguyễn Ái Quốc đã đến với Cách mạng tháng 10 Nga năm 1917", "B": "Nguyễn Ái Quốc đã trở thành người của Đảng Cộng Sản", "C": "Nguyễn Ái Quốc đọc Sơ thảo luận cương của Lênin về vấn đề dân tộc và thuộc địa", "D": "Nguyễn Ái Quốc quyết tâm đi theo con đường cách mạng vô sản"}, "ans": "D"}, {"ch": 2, "num": 54, "gid": 54, "q": "Dưới chế độ thống trị của thực dân Pháp và phong kiến, nông dân Việt Nam có yêu cầu bức thiết nhất về…", "options": {"A": "độc lập dân tộc", "B": "ruộng đất", "C": "quyền làm việc ngày 8 giờ", "D": "tự do hội họp, đi lại"}, "ans": "A"}, {"ch": 2, "num": 55, "gid": 55, "q": "Bản hiệp ước ngày mùng 6 tháng 6 năm 1884 mà Pháp ký với triều Nguyễn Việt Nam gồm 19 khoản, căn bản dựa trên…", "options": {"A": "hòa ước Nhâm Tuất ngày mùng 5 tháng 6 năm 1882", "B": "hiệp ước Giáp Tuất 15 tháng 3 năm 1874", "C": "hiệp ước Hác-măng ngày 25 tháng 8 năm 1883", "D": "không dựa trên hiệp ước nào cả"}, "ans": "C"}, {"ch": 2, "num": 56, "gid": 56, "q": "Để đẩy mạnh việc đánh chiếm toàn bộ Việt Nam bằng mọi giá sau khi được tăng viện, Pháp đem quân đánh thẳng vào đâu…?", "options": {"A": "cửa biển Hải Phòng", "B": "cửa biển Thuận An", "C": "thành Hà Nội", "D": "kinh thành Huế"}, "ans": "B"}, {"ch": 2, "num": 57, "gid": 57, "q": "Sau khi bình định xong Việt Nam, thực dân Pháp thực hiện chính sách cai trị theo kiểu thực dân cũ ở Việt Nam biểu hiện…", "options": {"A": "mọi quyền hành nắm trong tay người Pháp", "B": "dựng chính quyền bù nhìn tay sai vua quan Nam Triều để điều hành", "C": "mọi quyền hành nằm trong tay vua quan Nam Triều", "D": "lợi dụng bọn địa chủ phong kiến để thực hiện âm mưu xâm lược"}, "ans": "A"}, {"ch": 2, "num": 58, "gid": 58, "q": "Tư tưởng cốt lõi của Cương lĩnh chính trị đầu tiên của Đảng cộng sản Việt Nam do Nguyễn Ái Quốc soạn thảo là…", "options": {"A": "độc lập dân tộc và ruộng đất dân cày", "B": "giương cao ngọn cờ giải phóng dân tộc", "C": "độc lập và tự do là tư tưởng cốt lõi của cương lĩnh", "D": "đánh đế quốc và đánh phong kiến là cốt lõi của cương lĩnh"}, "ans": "C"}, {"ch": 2, "num": 59, "gid": 59, "q": "Nguyễn Ái Quốc ví chủ nghĩa đế quốc như con đỉa có hai vòi điều đó được thể hiện trong…", "options": {"A": "Bản án chế độ thực dân Pháp", "B": "Đường Kách mệnh", "C": "Báo Thanh niên", "D": "Người Cùng Khổ"}, "ans": "A"}, {"ch": 2, "num": 60, "gid": 60, "q": "Sáng ngày mùng 1 tháng 9 năm 1858, Thực dân Pháp gửi tối hậu thư đòi triều đình Huế phải trả lời trong 2 giờ, chưa hết hạn Pháp đã…", "options": {"A": "nã đạn lên bờ rồi đổ bộ chiếm bán đảo Sơn Trà Đà Nẵng", "B": "đánh thẳng vào triều đình nhà Nguyễn ở Huế", "C": "cho quân bao vây Đà Nẵng", "D": "tập trung lực lượng đánh vào Huế"}, "ans": "A"}, {"ch": 2, "num": 61, "gid": 61, "q": "Tổ chức Việt Nam Quốc dân Đảng đề ra tôn chỉ và mục đích gì để hành động…", "options": {"A": "đánh đuổi Đế Quốc Pháp giành độc lập cho dân tộc", "B": "đánh đuổi đế quốc, xóa bỏ ngôi vua, thiết lập dân quyền", "C": "đánh đổ bọn phong kiến tồn tại lâu đời trên đất nước Việt Nam", "D": "Không thành công cũng thành nhân"}, "ans": "B"}, {"ch": 2, "num": 62, "gid": 62, "q": "Năm 1919, để đòi quyền lợi cho mình, giai cấp tư sản Việt Nam khởi xướng phong trào…", "options": {"A": "chống độc quyền cảng Sài Gòn", "B": "chống độc quyền xuất khẩu lúa gạo ở Nam Kỳ", "C": "phong trào Chấn Hưng Nội hóa, bài trừ ngoại hóa", "D": "thành lập Đảng Lập Hiến để tập hợp lực lượng quần chúng"}, "ans": "C"}, {"ch": 2, "num": 63, "gid": 63, "q": "Một trong những đặc điểm cơ bản nhất của giai cấp công nhân Việt Nam…", "options": {"A": "bị ba tầng áp bức bóc lột của đế quốc, phong kiến, tư sản dân tộc", "B": "có quan hệ tự nhiên gắn bó với giai cấp nông dân", "C": "kế thừa truyền thống yêu nước anh hùng và bất khuất của dân tộc", "D": "vừa ra đời đã tiếp thu ảnh hưởng của Cách mạng tháng 10 Nga"}, "ans": "D"}, {"ch": 2, "num": 64, "gid": 64, "q": "Tổ chức hoạt động của phong trào yêu nước chống Pháp đầu thế kỷ XX ở Việt Nam là…", "options": {"A": "biến đấu tranh giai cấp thành tổ chức chính trị sơ khai", "B": "tổ chức đấu tranh theo lề lối phong kiến", "C": "Tổ chức bạo động và đấu tranh vũ trang", "D": "tổ chức tập hợp quần chúng diễn thuyết"}, "ans": "A"}, {"ch": 2, "num": 65, "gid": 65, "q": "Trong cuộc khai thác thuộc địa của thực dân Pháp ở Việt Nam, nền kinh tế Việt Nam về cơ bản là nền kinh tế…", "options": {"A": "nền kinh tế sản xuất nhỏ lạc hậu và phụ thuộc", "B": "đan xen giữa nông nghiệp và công nghiệp", "C": "nền kinh tế nông nghiệp phát triển theo hướng tư bản chủ nghĩa", "D": "có những yếu tố tích cực và tiêu cực đan xen"}, "ans": "A"}, {"ch": 2, "num": 66, "gid": 66, "q": "Một trong những thủ đoạn chính trị của thực dân pháp nhằm nô dịch lâu dài nhân dân ta sau chiến tranh thế giới thứ nhất là…", "options": {"A": "lôi kéo mua chuộc người Việt Nam thuộc tầng lớp trên của xã hội", "B": "thâu tóm quyền lực vào tay người Pháp", "C": "thực hiện chính sách chia để trị", "D": "thực hiện chính sách ngu dân"}, "ans": "C"}, {"ch": 2, "num": 67, "gid": 67, "q": "Nguyễn Ái Quốc lựa chọn con đường giải phóng dân tộc Việt Nam theo con đường cách mạng vô sản gắn với sự kiện lịch sử..", "options": {"A": "nghiên cứu học tập Cách mạng tháng 10 Nga năm 1917", "B": "tìm hiểu cuộc cách mạng tư sản Pháp năm 1789", "C": "bỏ phiếu tán thành quốc tế cộng sản tại Pháp năm 1922", "D": "đọc Sơ thảo luận cương Lênin năm 1920"}, "ans": "D"}, {"ch": 2, "num": 68, "gid": 68, "q": "Chính sách chia để trị của thực dân Pháp áp dụng ở Việt Nam, trong đó Nam Kỳ bị Pháp coi như…", "options": {"A": "vùng đất tự trị", "B": "vùng đất thuộc Pháp", "C": "vùng đất nửa bảo hộ", "D": "vùng đất bảo hộ"}, "ans": "B"}, {"ch": 2, "num": 69, "gid": 69, "q": "Lực lượng nghĩa quân bao gồm đông đảo nông dân các dân tộc thiểu số ở miền núi Nghệ An, Hà Tĩnh, Quảng Bình đó là đặc điểm của cuộc khởi nghĩa…?", "options": {"A": "Khởi nghĩa Bãi Sậy", "B": "Khởi nghĩa Hương Khê", "C": "Khởi nghĩa Hùng Lĩnh", "D": "Khởi nghĩa Ba Đình"}, "ans": "B"}, {"ch": 2, "num": 70, "gid": 70, "q": "Sự kiện chứng tỏ bước chuyển biến từ tự phát sang tự giác của công nhân Việt Nam…", "options": {"A": "năm 1920 tổ chức công hội ở Sài Gòn được thành lập", "B": "năm 1925 cuộc bãi công nhân Ba Son", "C": "năm 1929 sự ra đời của các tổ chức cộng sản", "D": "năm 1930 Đảng Cộng sản Việt Nam ra đời"}, "ans": "B"}, {"ch": 2, "num": 71, "gid": 71, "q": "Trong cuộc khai thác thuộc địa lần thứ nhất của Pháp ở Việt Nam, giai cấp nào không đứng về phía nhân dân chống Pháp…", "options": {"A": "địa chủ phong kiến nói chung", "B": "đại địa chủ phong kiến", "C": "tư sản dân tộc và tiểu tư sản", "D": "tư sản và địa chủ nói chung"}, "ans": "B"}, {"ch": 2, "num": 72, "gid": 72, "q": "Cuối thế kỷ 19 đầu thế kỷ 20 nguy cơ nào do các nước đế quốc gây ra chi phối trực tiếp đến lịch sử của nhiều nước Châu Á, Châu Phi trong đó có Việt Nam…", "options": {"A": "sự phát triển vượt bậc của nền kinh tế", "B": "sự hình thành các tổ chức độc quyền", "C": "tăng cường xâm lược thuộc địa", "D": "chuẩn bị chiến tranh để chia lại thị trường thế giới"}, "ans": "C"}, {"ch": 2, "num": 73, "gid": 73, "q": "Năm 1923, Nguyễn Phan Long, Bùi Quang Chiêu đã thành lập tổ chức chính trị nào để tập hợp quần chúng đấu tranh?", "options": {"A": "Việt Nam Quốc dân Đảng", "B": "Đảng Thanh niên", "C": "Đảng lập pháp", "D": "Đảng Lập hiến"}, "ans": "D"}, {"ch": 2, "num": 74, "gid": 74, "q": "Năm 1858, thực dân Pháp nổ súng tấn công vào đâu để mở đầu thời kỳ xâm lược Việt Nam…?", "options": {"A": "Đà Nẵng", "B": "Huế", "C": "Sài Gòn", "D": "Quy Nhơn"}, "ans": "A"}, {"ch": 2, "num": 75, "gid": 75, "q": "Nguyên nhân cơ bản nhất quyết định sự bùng nổ của phong trào cách mạng 30 - 31 là…", "options": {"A": "ảnh hưởng của cuộc khủng hoảng kinh tế 29 - 33", "B": "thực dân Pháp tiến hành khủng bố trắng sau cuộc khởi nghĩa Yên Bái", "C": "Đảng Cộng sản Việt Nam ra đời", "D": "địa chủ phong kiến cấu kết với thực dân Pháp đàn áp bóc lột thậm tệ đối với nông dân"}, "ans": "C"}, {"ch": 2, "num": 76, "gid": 76, "q": "Trần Dân tiên đã viết “việc đó tuy nhỏ nhưng nó báo hiệu bắt đầu thời đại đấu tranh dân tộc như chim én nhỏ báo hiệu mùa xuân” đó là sự kiện…", "options": {"A": "cuộc bãi công của công nhân Ba Son", "B": "cuộc đấu tranh đòi nhà cầm quyền Pháp thả Phan Bội Châu năm 1925", "C": "phong trào để tang Phan Châu Trinh 1926", "D": "tiếng Bom Phạm Hồng Thái tại Sa Diện Quảng Châu tháng 6 năm 1924"}, "ans": "D"}, {"ch": 2, "num": 77, "gid": 77, "q": "Do đâu có hội nghị thành lập Đảng cộng sản Việt Nam đầu năm 1930…", "options": {"A": "được sự ủy nhiệm của Quốc tế Cộng sản", "B": "Nguyễn Ái Quốc nhận được chỉ thị của Quốc tế Cộng Sản", "C": "yêu cầu thống nhất các tổ chức Đảng và sự chủ động của Nguyễn Ái Quốc", "D": "các tổ chức cộng sản trong nước đề nghị"}, "ans": "C"}, {"ch": 2, "num": 78, "gid": 78, "q": "Năm 1920, Nguyễn Ái Quốc bỏ phiếu tán thành Quốc tế 3 vì…", "options": {"A": "quốc tế này bênh vực cho quyền lợi của các nước thuộc địa", "B": "quốc tế này giúp nhân dân ta đấu tranh chống thực dân Pháp", "C": "quốc tế này đề ra đường lối cho cách mạng Việt Nam", "D": "quốc tế này chủ trương thành lập Mặt trận giải phóng dân tộc ở Việt Nam"}, "ans": "A"}, {"ch": 2, "num": 79, "gid": 79, "q": "Năm 1929, Hội Việt Nam Cách mạng Thanh niên phân hóa thành các tổ chức…", "options": {"A": "Đông Dương Cộng Sản Đảng", "B": "An Nam Cộng Sản Đảng", "C": "Đông Dương Cộng Sản Đảng và An Nam Cộng Sản Đảng", "D": "Đông Dương Cộng sản Liên Đoàn"}, "ans": "C"}, {"ch": 2, "num": 80, "gid": 80, "q": "Thực chất của cuộc vận động chống độc quyền ở Thương cảng Sài Gòn độc quyền xuất khẩu lúa gạo ở Nam Kỳ là gì?", "options": {"A": "là cuộc vận động chính trị tập hợp quần chúng của giai cấp tư sản Việt Nam", "B": "là cuộc xung đột quyền lợi của tư sản Việt Nam với tư sản Pháp", "C": "là cuộc vận động đấu tranh dân tộc của tư sản Việt Nam", "D": "là cuộc đấu tranh trên lĩnh vực kinh tế của tư sản Việt Nam"}, "ans": "B"}, {"ch": 2, "num": 81, "gid": 81, "q": "Trong phong trào yêu nước dân chủ công khai từ 1919 đến 1926 có hai sự kiện trong nước tiêu biểu nhất đó là…", "options": {"A": "phong trào đấu tranh của công nhân Ba Son và công nhân Phú Riềng", "B": "cuộc đấu tranh đòi nhà cầm quyền Pháp thả Phan Bội Châu và đám tang Phan Châu Trinh", "C": "tiếng Bom của Phạm Hồng Thái nổ tại Sa Diện và Nguyễn Ái Quốc gửi yêu sách đến hội nghị Vécxai", "D": "tiếng Bom của Phạm Hồng Thái và phong trào đấu tranh đòi thả Phan Bội Châu"}, "ans": "B"}, {"ch": 2, "num": 82, "gid": 82, "q": "Sự kiện gắn với hoạt động của Nguyễn Ái Quốc ở Liên Xô đó là…", "options": {"A": "bỏ phiếu tán thành Quốc tế thứ III", "B": "dự đại hội lần thứ 5 của Quốc tế Cộng Sản", "C": "dự đại hội lần thứ 7 của Quốc tế Cộng sản", "D": "viết tác phẩm Bản án chế độ thực dân Pháp"}, "ans": "B"}, {"ch": 2, "num": 83, "gid": 83, "q": "Việt Nam Quang Phục hội chuyển hướng về hoạt động trong nước Việt Nam từ khi…", "options": {"A": "chiến tranh thế giới thứ nhất bùng nổ", "B": "chiến tranh thế giới bước vào giai đoạn quyết liệt", "C": "Việt Nam bị ảnh hưởng nặng nề của chiến tranh thế giới thứ nhất", "D": "chiến tranh thế giới thứ nhất kết thúc"}, "ans": "B"}, {"ch": 2, "num": 84, "gid": 84, "q": "Sự kiện chứng tỏ tư tưởng cách mạng Tháng Mười Nga đã thấm sâu vào giai cấp công nhân Việt Nam là…", "options": {"A": "cuộc bãi công của công nhân Ba Son", "B": "Nguyễn Ái Quốc đọc Sơ thảo luận cương của Lênin", "C": "Nguyễn Ái Quốc gửi yêu sách đến hội nghị Vécxai", "D": "tổ chức cộng sản ra đời năm 1929"}, "ans": "A"}, {"ch": 2, "num": 85, "gid": 85, "q": "Sau thất bại trong trận Cầu Giấy ở Bắc Kỳ Việt Nam lần thứ hai ngày 19 tháng 05 năm 1883, thực dân Pháp đã…", "options": {"A": "cho quân rút khỏi Hà Nội để bảo toàn lực lượng", "B": "củng cố quyết tâm xâm chiếm toàn bộ Việt Nam", "C": "tăng viện binh từ Pháp sang để tái chiếm Hà Nội", "D": "tiến hành đàn áp khủng bố nhân dân ta"}, "ans": "B"}, {"ch": 2, "num": 86, "gid": 86, "q": "Cuối thế kỷ 19 đầu thế kỷ XX nguy cơ nào do các nước đế quốc gây ra chi phối trực tiếp đến lịch sử của nhiều nước Châu Á, Châu Phi, trong đó có Việt Nam…", "options": {"A": "sự phát triển vượt bậc của nền kinh tế", "B": "sự hình thành các tổ chức độc quyền", "C": "tăng cường xâm lược thuộc địa", "D": "chuẩn bị chiến tranh để chia lại thị trường thế giới"}, "ans": "C"}, {"ch": 2, "num": 87, "gid": 87, "q": "Thời gian thực dân Pháp tiến hành khai thác thuộc địa lần thứ nhất ở Việt Nam khi nào?", "options": {"A": "1858-1884", "B": "1884-1896", "C": "1897 - 1914", "D": "1914-1918"}, "ans": "C"}, {"ch": 2, "num": 88, "gid": 88, "q": "Trong đợt khai thác thuộc địa lần thứ nhất của thực dân Pháp ở nước ta có giai cấp mới nào được hình thành?", "options": {"A": "Giai cấp tư sản", "B": "Giai cấp tư sản và công nhân", "C": "Giai cấp công nhân", "D": "Giai cấp tiểu tư sản"}, "ans": "C"}, {"ch": 2, "num": 89, "gid": 89, "q": "Trước Chiến tranh thế giới thứ nhất, ở Việt Nam có những giai cấp, tầng lớp nào?", "options": {"A": "Địa chủ phong kiến và nông dân", "B": "Địa chủ phong kiến, nông dân, tư sản, tiểu tư sản và công nhân", "C": "Địa chủ phong kiến, nông dân và công nhân", "D": "Địa chủ phong kiến, nông dân và tiểu tư sản"}, "ans": "C"}, {"ch": 2, "num": 90, "gid": 90, "q": "Dưới chế độ thực dân phong kiến, giai cấp nông dân Việt Nam có yêu cầu bức thiết nhất là gì?", "options": {"A": "Độc lập dân tộc", "B": "Ruộng đất", "C": "Quyền bình đẳng nam, nữ", "D": "Được giảm tô, giảm tức"}, "ans": "A"}, {"ch": 2, "num": 91, "gid": 91, "q": "Chọn phương án đúng nhất: Mâu thuẫn cơ bản và chủ yếu ở Việt Nam đầu thế kỷ XX là mâu thuẫn nào?", "options": {"A": "Mâu thuẫn giữa giai cấp nông dân với giai cấp địa chủ phong kiến", "B": "Mâu thuẫn giữa giai cấp công nhân với giai cấp tư sản", "C": "Mâu thuẫn giữa công nhân và nông dân với đế quốc và phong kiến", "D": "Mâu thuẫn giữa toàn thể dân tộc Việt Nam với đế quốc xâm lược và tay sai của chúng"}, "ans": "D"}, {"ch": 2, "num": 92, "gid": 92, "q": "Đặc điểm nổi bật ra đời của giai cấp công nhân Việt Nam như thế nào?", "options": {"A": "Ra đời trước giai cấp tư sản, trong cuộc khai thác thuộc địa lần thứ nhất của thực dân Pháp", "B": "Phần lớn xuất thân từ nông dân", "C": "Chịu sự áp bức và bóc lột của đế quốc, phong kiến và tư sản", "D": "Cả a, b và c"}, "ans": "A"}, {"ch": 2, "num": 93, "gid": 93, "q": "Chọn đáp áp đúng nhất: Những giai cấp bị trị ở Việt Nam dưới chế độ thuộc địa của đế quốc Pháp là:", "options": {"A": "Công nhân và nông dân", "B": "Công nhân, nông dân, tiểu tư sản", "C": "Công nhân, nông dân, tiểu tư sản, tư sản dân tộc", "D": "Công nhân, nông dân, tiểu tư sản, tư sản dân tộc, địa chủ vừa và nhỏ"}, "ans": "D"}, {"ch": 2, "num": 94, "gid": 94, "q": "Khi nào phong trào công nhân Việt Nam hoàn toàn trở thành một phong trào tự giác?", "options": {"A": "Năm 1920 (tổ chức công hội ở Sài Gòn được thành lập)", "B": "Năm 1925 (cuộc bãi công Ba Son)", "C": "Năm 1929 (sự ra đời ba tổ chức cộng sản)", "D": "Năm 1930 (Đảng Cộng sản Việt Nam ra đời)"}, "ans": "D"}, {"ch": 2, "num": 95, "gid": 95, "q": "Nguyễn Ái Quốc lựa chọn con đường giải phóng dân tộc theo khuynh hướng chính trị vô sản vào thời gian nào?", "options": {"A": "1917", "B": "1918", "C": "1919", "D": "1920"}, "ans": "D"}, {"ch": 2, "num": 96, "gid": 96, "q": "Báo Đời sống Công nhân là của tổ chức nào?", "options": {"A": "Đảng Xã hội Pháp", "B": "Đảng Cộng sản Pháp", "C": "Tổng Liên đoàn Lao động Pháp", "D": "Hội Liên hiệp thuộc địa"}, "ans": "C"}, {"ch": 2, "num": 97, "gid": 97, "q": "Hội Liên hiệp thuộc địa được thành lập vào năm nào?", "options": {"A": "1920", "B": "1921", "C": "1923", "D": "1924"}, "ans": "B"}, {"ch": 2, "num": 98, "gid": 98, "q": "Nguyễn Ái Quốc đã đọc Sơ thảo lần thứ nhất Luận cương về vấn đề dân tộc và vấn đề thuộc địa khi nào? Ở đâu?", "options": {"A": "7/ 1920 - Liên Xô", "B": "7/ 1920 - Pháp", "C": "7/1920 - Quảng Châu (Trung Quốc)", "D": "8/1920 - Trung Quốc"}, "ans": "B"}, {"ch": 2, "num": 99, "gid": 99, "q": "Sự kiện nào được Nguyễn Ái Quốc đánh giá \"như chim én nhỏ báo hiệu mùa Xuân\"?", "options": {"A": "Cách mạng tháng Mười Nga bùng nổ và thắng lợi", "B": "Sự thành lập Đảng Cộng sản Pháp", "C": "Vụ mưu sát tên toàn quyền Méclanh của Phạm Hồng Thái", "D": "Sự thành lập Hội Việt Nam cách mạng Thanh niên"}, "ans": "C"}, {"ch": 2, "num": 100, "gid": 100, "q": "Phong trào đòi trả tự do cho cụ Phan Bội Châu diễn ra sôi nổi năm nào?", "options": {"A": "1924", "B": "1925", "C": "1926", "D": "1927"}, "ans": "B"}, {"ch": 3, "num": 101, "gid": 101, "q": "Nguyễn Ái Quốc từ Liên Xô về Quảng Châu (Trung Quốc) vào thời gian nào?", "options": {"A": "12/1924", "B": "12/1925", "C": "11/1924", "D": "10/1924"}, "ans": "A"}, {"ch": 3, "num": 102, "gid": 102, "q": "Hội Việt Nam Cách mạng Thanh niên thực hiện chủ trương \"vô sản hoá\" khi nào?", "options": {"A": "Cuối năm 1926 đầu năm 1927", "B": "Cuối năm 1927 đầu năm 1928", "C": "Cuối năm 1928 đầu năm 1929", "D": "Cuối năm 1929 đầu năm 1930"}, "ans": "C"}, {"ch": 3, "num": 103, "gid": 103, "q": "Tên chính thức của tổ chức này được đặt tại Đại hội lần thứ nhất ở Quảng Châu (tháng 5-1929) là gì?", "options": {"A": "Việt Nam Thanh niên cách mạng đồng chí Hội", "B": "Hội Việt Nam cách mạng đồng minh", "C": "Hội Việt Nam độc lập đồng minh", "D": "Hội Việt Nam Cách mạng Thanh niên"}, "ans": "D"}, {"ch": 3, "num": 104, "gid": 104, "q": "Việt Nam Quốc dân Đảng được thành lập vào thời gian nào?", "options": {"A": "12/1927", "B": "11/1926", "C": "8/1925", "D": "7/1925"}, "ans": "A"}, {"ch": 3, "num": 105, "gid": 105, "q": "Ai là người đã tham gia sáng lập Việt Nam Quốc dân Đảng 1927?", "options": {"A": "Tôn Quang Phiệt", "B": "Trần Huy Liệu", "C": "Phạm Tuấn Tài", "D": "Phan Bội Châu"}, "ans": "C"}, {"ch": 3, "num": 106, "gid": 106, "q": "Khởi nghĩa Yên Bái nổ ra vào thời gian nào?", "options": {"A": "9-2-1930", "B": "9-3-1930", "C": "3-2-1930", "D": "9-3-1931"}, "ans": "A"}, {"ch": 3, "num": 107, "gid": 107, "q": "Chi bộ cộng sản đầu tiên ở Việt Nam được thành lập khi nào?", "options": {"A": "Cuối tháng 3/1929", "B": "Đầu tháng 3/1929", "C": "4/1929", "D": "5/1929"}, "ans": "B"}, {"ch": 3, "num": 108, "gid": 108, "q": "Chi bộ cộng sản đầu tiên gồm mấy đảng viên? Ai làm bí thư chi bộ?", "options": {"A": "5 đảng viên - Bí thư Trịnh Đình Cửu", "B": "6 đảng viên - Bí thư Ngô Gia Tự", "C": "7 đảng viên - Bí thư Trịnh Đình Cửu", "D": "7 đảng viên - Bí thư Trần Văn Cung"}, "ans": "D"}, {"ch": 3, "num": 109, "gid": 109, "q": "Đông Dương Cộng sản Đảng và An Nam Cộng sản Đảng được ra đời từ tổ chức tiền thân nào?", "options": {"A": "Tân Việt cách mạng Đảng", "B": "Hội Việt Nam cách mạng Thanh niên", "C": "Việt Nam cách mạng đồng chí Hội", "D": "Cả A, B và C"}, "ans": "B"}, {"ch": 3, "num": 110, "gid": 110, "q": "Đông Dương cộng sản liên đoàn hợp nhất vào Đảng Cộng sản Việt Nam khi nào?", "options": {"A": "22/2/1930", "B": "24/2/1930", "C": "24/2/1931", "D": "20/2/1931"}, "ans": "B"}, {"ch": 3, "num": 111, "gid": 111, "q": "Tổ chức Đông Dương Cộng sản Đảng được thành lập vào thời gian nào?", "options": {"A": "6/1927", "B": "6/1928", "C": "6/1929", "D": "5/1929"}, "ans": "C"}, {"ch": 3, "num": 112, "gid": 112, "q": "Tổ chức An Nam Cộng sản Đảng được thành lập vào thời gian nào?", "options": {"A": "6/1927", "B": "6/1928", "C": "8/1929", "D": "7/1929"}, "ans": "C"}, {"ch": 3, "num": 113, "gid": 113, "q": "Tổ chức Đông Dương Cộng sản liên Đoàn được thành lập vào thời gian nào?", "options": {"A": "7/1927", "B": "1/1930", "C": "2/1930", "D": "3/1930"}, "ans": "B"}, {"ch": 3, "num": 114, "gid": 114, "q": "Thời gian ra bản Tuyên đạt nêu rõ việc thành lập Đông Dương Cộng sản Liên đoàn?", "options": {"A": "7-1929", "B": "9-1929", "C": "10-1929", "D": "1-1930"}, "ans": "B"}, {"ch": 3, "num": 115, "gid": 115, "q": "Ban Thường vụ Trung ương Đảng ra Quyết nghị chấp nhận Đông Dương cộng sản liên đoàn là một bộ phận của Đảng Cộng sản Việt Nam vào thời gian nào?", "options": {"A": "22-2-1930", "B": "20-2-1930", "C": "24-2-1930", "D": "22-3-1930"}, "ans": "C"}, {"ch": 3, "num": 116, "gid": 116, "q": "Do đâu Nguyễn Ái Quốc đã triệu tập và chủ trì Hội nghị thành lập Đảng đầu năm 1930?", "options": {"A": "Được sự uỷ nhiệm của Quốc tế Cộng sản", "B": "Nhận được chỉ thị của Quốc tế Cộng sản", "C": "Sự chủ động của Nguyễn Ái Quốc", "D": "Các tổ chức cộng sản trong nước đề nghị"}, "ans": "C"}, {"ch": 3, "num": 117, "gid": 117, "q": "Đại biểu các tổ chức cộng sản nào đã tham dự Hội nghị thành lập Đảng đầu năm 1930?", "options": {"A": "Đông Dương cộng sản Đảng, An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "B": "Đông Dương cộng sản Đảng và An Nam cộng sản Đảng", "C": "An Nam cộng sản Đảng và Đông Dương cộng sản liên đoàn", "D": "Đông Dương cộng sản Đảng và Đông Dương cộng sản liên đoàn"}, "ans": "A"}, {"ch": 3, "num": 118, "gid": 118, "q": "Phong trào do Việt Nam Quốc dân Đảng khởi xướng thuộc khuynh hướng nào trong các khuynh hướng sau?", "options": {"A": "Phong trào yêu nước theo khuynh hướng Cần Vương", "B": "Phong trào yêu nước theo khuynh hướng phong kiến", "C": "Phong trào yêu nước theo khuynh hướng dân chủ tư sản", "D": "Phong trào yêu nước theo khuynh hướng vô sản."}, "ans": "C"}, {"ch": 3, "num": 119, "gid": 119, "q": "Hội nghị Hợp nhất thành lập Đảng CSVN (3/2/1930) thông qua các văn kiện nào sau đây:", "options": {"A": "Chánh cương vắn tắt", "B": "Sách lược vắn tắt", "C": "Điều lệ vắn tắt và Chương trình vắn tắt", "D": "Chính cương vắn tắt, Sách lược vắn tắt, Chương trình tóm tắt, Điều lệ vắn tắt"}, "ans": "D"}, {"ch": 3, "num": 120, "gid": 120, "q": "Nội dung nào sau đây nằm trong Cương lĩnh đầu tiên của Đảng?", "options": {"A": "Đánh đổ đế quốc chủ nghĩa Pháp và bọn phong kiến, làm cho nước Nam hoàn toàn độc lập.", "B": "Tư sản dân quyền cách mạng là thời kỳ dự bị để làm xã hội cách mạng.", "C": "Chỉ có giải phóng giai cấp vô sản thì mới giải phóng được dân tộc.", "D": "Đảng có vững cách mạng mới thành công"}, "ans": "B"}, {"ch": 3, "num": 121, "gid": 121, "q": "Cương lĩnh đầu tiên của Đảng đã xác định mục tiêu chiến lược của cách mạng Việt Nam là gì?", "options": {"A": "Làm tư sản dân quyền cách mạng và thổ địa cách mạng để đi tới xã hội cộng sản.", "B": "Xây dựng một nước Việt Nam dân giầu, nước mạnh xã hội công bằng, dân chủ và văn minh.", "C": "Cách mạng tư sản dân quyền - phản đế và điền địa - lập chính quyền của công nông bằng hình thức Xô viết, để dự bị điều kiện đi tới cách mạng xã hội chủ nghĩa.", "D": "Cả a và b."}, "ans": "A"}, {"ch": 3, "num": 122, "gid": 122, "q": "Sau Hội nghị thành lập Đảng, Ban chấp hành Trung ương lâm thời của Đảng được thành lập do ai đứng đầu?", "options": {"A": "Hà Huy Tập", "B": "Trần Phú", "C": "Lê Hồng Phong", "D": "Trịnh Đình Cửu"}, "ans": "D"}, {"ch": 3, "num": 123, "gid": 123, "q": "Tổ chức cộng sản nào ra đời đầu tiên ở Việt Nam?", "options": {"A": "Hội Việt Nam cách mạng thanh Niên", "B": "Đông Dương cộng sản Đảng", "C": "An Nam cộng sản Đảng", "D": "Đông Dương cộng sản liên đoàn"}, "ans": "B"}, {"ch": 3, "num": 124, "gid": 124, "q": "Vào thời điểm nào Nguyễn Ái Quốc gửi Quốc tế Cộng sản bản Báo cáo về việc thành lập Đảng Cộng sản Việt Nam?", "options": {"A": "ngày 8-2-1930", "B": "Ngày 10-2-1920", "C": "Ngày 18-2-1930", "D": "Ngày 28-2-1930"}, "ans": "C"}, {"ch": 3, "num": 125, "gid": 125, "q": "Văn kiện nào của Đảng đặt nhiệm vụ chống đế quốc lên hàng đầu?", "options": {"A": "Chính cương vắn tắt, Sách lược vắn tắt do Hội nghị thành lập Đảng thông qua", "B": "Luận cương chính trị tháng 10-1930 (Dự án cương lĩnh để thảo luận trong Đảng)", "C": "Thư của Trung ương gửi cho các cấp đảng bộ (12-1930)", "D": "Nghị quyết Đại hội lần thứ nhất của Đảng (3-1935)"}, "ans": "A"}, {"ch": 3, "num": 126, "gid": 126, "q": "Trong các điểm sau, chỉ rõ điểm khác nhau giữa Cương lĩnh chính trị đầu tiên của Đảng và Luận cương chính trị tháng 10-1930 là:", "options": {"A": "Phương hướng chiến lược của cách mạng.", "B": "Chủ trương tập hợp lực lượng cách mạng", "C": "Vai trò lãnh đạo cách mạng.", "D": "Phương pháp cách mạng."}, "ans": "B"}, {"ch": 3, "num": 127, "gid": 127, "q": "Văn kiện nào của Đảng nhấn mạnh \"vấn đề thổ địa là cái cốt của cách mạng tư sản dân quyền\"?", "options": {"A": "Chính cương vắn tắt, Sách lược vắn tắt.", "B": "Chỉ thị thành lập Hội phản đế đồng minh (18-11-1930).", "C": "Luận cương chính trị tháng 10-1930", "D": "Chung quanh vấn đề chính sách mới của Đảng (10-1936)."}, "ans": "C"}, {"ch": 3, "num": 128, "gid": 128, "q": "Lần đầu tiên nhân dân Việt Nam kỷ niệm ngày Quốc tế lao động vào năm nào?", "options": {"A": "1930", "B": "1931", "C": "1936", "D": "1938"}, "ans": "A"}, {"ch": 3, "num": 129, "gid": 129, "q": "So với Cương lĩnh chính trị đầu tiên của Đảng, Luận cương chính trị (10 - 1930) không có sự khác biệt về…", "options": {"A": "lực lượng cách mạng", "B": "phạm vi, quy mô", "C": "mối quan hệ giữa nhiệm vụ dân tộc - dân chủ", "D": "phương hướng chiến lược của cách mạng"}, "ans": "D"}, {"ch": 3, "num": 130, "gid": 130, "q": "Lực lượng chính của cách mạng Việt Nam được xác định trong Luận cương chính trị (10-1930) là…", "options": {"A": "công nhân và nông dân", "B": "toàn thể nhân dân", "C": "nông dân và tiểu tư sản", "D": "nông dân và tư sản dân tộc"}, "ans": "A"}, {"ch": 3, "num": 131, "gid": 131, "q": "Luận cương chính trị tháng 10/1930 của Đảng Cộng sản Đông Dương không đưa ngọn cờ dân tộc lên hàng đầu mà nặng về đấu tranh giai cấp là do…", "options": {"A": "đánh giá chưa đúng khả năng chống đế quốc và phong kiến của tư sản dân tộc", "B": "chưa nhận thức đầy đủ về thực tiễn cách mạng Việt Nam và chịu ảnh hưởng của tư tưởng tả khuynh", "C": "chưa xác định được mâu thuẫn cơ bản trong xã hội Đông Dương thuộc địa", "D": "chịu sự chi phối của tư tưởng hữu khuynh từ các đảng cộng sản trên thế giới"}, "ans": "B"}, {"ch": 3, "num": 132, "gid": 132, "q": "Cao trào cách mạng Việt Nam năm 1930 bắt đầu bị đế quốc Pháp đàn áp khốc liệt từ khi nào?", "options": {"A": "Đầu năm 1930", "B": "Cuối năm 1930", "C": "Đầu năm 1931", "D": "Cuối năm 1931"}, "ans": "B"}, {"ch": 3, "num": 133, "gid": 133, "q": "Phong trào cách mạng ở Việt Nam trong những năm 1930 - 1931 để lại bài học kinh nghiệm gì cho Cách mạng tháng Tám năm 1945?", "options": {"A": "Sử dụng bạo lực cách mạng của quần chúng để giành chính quyền", "B": "Kết hợp các hình thức đấu tranh bí mật, công khai và hợp pháp", "C": "Đi từ khởi nghĩa từng phần tiến lên tổng khởi nghĩa giành chính quyền", "D": "Thành lập ở mỗi nước Đông Dương một hình thức mặt trận riêng"}, "ans": "A"}, {"ch": 3, "num": 134, "gid": 134, "q": "Tên của lực lượng vũ trang được thành lập ở Nghệ Tĩnh trong cao trào cách mạng năm 1930 là gì?", "options": {"A": "Du kích", "B": "Tự vệ", "C": "Tự vệ đỏ", "D": "Tự vệ chiến đấu"}, "ans": "C"}, {"ch": 3, "num": 135, "gid": 135, "q": "Sự ra đời của các Xô viết ở Nghệ An và Hà Tĩnh là đỉnh cao của phong trào cách mạng 1930 - 1931 vì…", "options": {"A": "đã hoàn thành mục tiêu đề ra trong Luận cương chính trị tháng 10/1930", "B": "đây là mốc đánh dấu sự tan rã của bộ máy chính quyền thực dân và tay sai", "C": "đã giải quyết được vấn đề cơ bản của một cuộc cách mạng xã hội", "D": "đây là hình thức chính quyền nhà nước giống các Xô viết ở nước Nga"}, "ans": "C"}, {"ch": 3, "num": 136, "gid": 136, "q": "Hội nghị lần thứ nhất Ban chấp hành Trung ương 10/1930 do ai chủ trì?", "options": {"A": "Nguyễn Ái Quốc", "B": "Hà Huy Tập", "C": "Trường Chinh", "D": "Trần Phú"}, "ans": "D"}, {"ch": 3, "num": 137, "gid": 137, "q": "Ý nghĩa quan trọng của phong trào cách mạng 1930 - 1931 ở Việt Nam là…", "options": {"A": "chứng minh trong thực tế khả năng lãnh đạo của chính đảng vô sản", "B": "tạo tiền đề trực tiếp cho Tổng khởi nghĩa tháng Tám năm 1945", "C": "hình thành khối liên minh công nông binh cho cách mạng Việt Nam", "D": "Đảng Cộng sản Việt Nam được công nhận là một bộ phận độc lập"}, "ans": "A"}, {"ch": 3, "num": 138, "gid": 138, "q": "Phong trào cách mạng 1930 - 1931 phát triển mạnh nhất là ở đâu?", "options": {"A": "Nghệ An và Hà Tĩnh", "B": "Thanh Hóa và Nghệ An", "C": "Hà Tĩnh và Quảng Bình", "D": "Nam Định và Hải Dương"}, "ans": "A"}, {"ch": 3, "num": 139, "gid": 139, "q": "Khẩu hiệu: “Đả đảo chủ nghĩa đế quốc! Đả đảo phong kiến” của nhân dân Việt Nam phong trào cách mạng 1930 - 1931 thể hiện mục tiêu đấu tranh về…", "options": {"A": "xã hội", "B": "văn hóa", "C": "chính trị", "D": "kinh tế"}, "ans": "C"}, {"ch": 3, "num": 140, "gid": 140, "q": "Hội nghị lần thứ nhất Ban Chấp hành Trung ương lâm thời Đảng Cộng sản Việt Nam (10/1930) đã cử ai làm Tổng bí thư?", "options": {"A": "Lê Hồng Phong", "B": "Ngô Gia Tự", "C": "Trần Phú", "D": "Nguyễn Văn Cừ"}, "ans": "C"}, {"ch": 3, "num": 141, "gid": 141, "q": "Hội nghị Ban chấp hành TƯ tháng 10 năm 1930 đã cử ra bao nhiêu uỷ viên?", "options": {"A": "4 uỷ viên", "B": "5 uỷ viên", "C": "6 uỷ viên", "D": "7 uỷ viên"}, "ans": "C"}, {"ch": 3, "num": 142, "gid": 142, "q": "Chính quyền Xô viết ở một số vùng nông thôn Nghệ - Tĩnh được thành lập trong khoảng thời gian nào?", "options": {"A": "Đầu năm 1929", "B": "Cuối năm 1930", "C": "Đầu năm 1931", "D": "Cuối năm 1932"}, "ans": "B"}, {"ch": 3, "num": 143, "gid": 143, "q": "Nguyên nhân chủ yếu và có ý nghĩa quyết định sự bùng nổ và phát triển của cao trào cách mạng Việt Nam năm 1930-1931?", "options": {"A": "Tác động tiêu cực của cuộc khủng hoảng kinh tế 1929-1933", "B": "Chính sách khủng bố trắng của đế quốc Pháp", "C": "Chính sách tăng cường vơ vét bóc lột của đế quốc Pháp", "D": "Sự lãnh đạo của Đảng Cộng sản Việt Nam"}, "ans": "D"}, {"ch": 3, "num": 144, "gid": 144, "q": "Ý nghĩa quan trọng của phong trào cách mạng 1930 - 1931 ở Việt Nam là…", "options": {"A": "chứng minh trong thực tế khả năng lãnh đạo của chính đảng vô sản", "B": "tạo tiền đề trực tiếp cho Tổng khởi nghĩa tháng Tám năm 1945", "C": "hình thành khối liên minh công – nông - binh cho cách mạng Việt Nam", "D": "Cả A, B, C"}, "ans": "A"}, {"ch": 3, "num": 145, "gid": 145, "q": "Nhiệm vụ của cách mạng Việt Nam được xác định trong Luận cương chính trị tháng 10/1930 do Trần Phú soạn thảo là…", "options": {"A": "đánh đổ thực dân, giải phóng dân tộc", "B": "đánh đổ đế quốc Pháp, phong kiến tay sai", "C": "đánh đổ đế quốc và tay sai", "D": "đánh đổ phong kiến và đế quốc"}, "ans": "D"}, {"ch": 3, "num": 146, "gid": 146, "q": "Đảng Cộng sản Việt Nam đổi tên thành Đảng Cộng sản Đông Dương vào thời gian nào?", "options": {"A": "Tháng 12 năm 1930", "B": "Tháng 5 năm 1930", "C": "Tháng 3 năm 1930", "D": "Tháng 10 năm 1930"}, "ans": "D"}, {"ch": 3, "num": 147, "gid": 147, "q": "Hội nghị lần thứ nhất Ban chấp hành Trung ương lâm thời Đảng Cộng sản Việt Nam được tổ chức vào tháng 10 - 1930 tại…", "options": {"A": "Quảng Châu (Trung Quốc)", "B": "Hương Cảng (Trung Quốc)", "C": "Xiêm (Thái Lan)", "D": "Pắc Bó (Cao Bằng)"}, "ans": "B"}, {"ch": 3, "num": 148, "gid": 148, "q": "Hai khẩu hiệu “Độc lập dân tộc” và “người cày có ruộng” được thể hiện rõ nét nhất trong thời kỳ cách mạng nào?", "options": {"A": "Thời kỳ 1930 - 1931", "B": "Thời kỳ 1932 - 1935", "C": "Thời kỳ 1936 - 1939", "D": "Thời kỳ 1939 - 1945"}, "ans": "A"}, {"ch": 3, "num": 149, "gid": 149, "q": "Ở Việt Nam, đỉnh cao nhất của phong trào cách mạng 1930 - 1931 được đánh dấu bằng sự kiện nào?", "options": {"A": "Cuộc biểu tình của công nhân ngày 1/5/1930", "B": "Cuộc đấu tranh của công nhân nhà máy sợi Nam Định", "C": "Cuộc đấu tranh của công nhân Vinh - Bến Thủy", "D": "Sự thành lập các Xô viết ở Nghệ An và Hà Tĩnh"}, "ans": "D"}, {"ch": 3, "num": 150, "gid": 150, "q": "Chiến tranh thế giới lần thứ 2 bùng nổ vào thời gian nào?", "options": {"A": "1936", "B": "1938", "C": "1939", "D": "1941"}, "ans": "C"}, {"ch": 4, "num": 151, "gid": 151, "q": "Chủ trương điều chỉnh chiến lược cách mạng của Đảng được bắt đầu từ Hội nghị Trung ương nào?", "options": {"A": "Hội nghị Trung ương 6", "B": "Hội nghị Trung ương 7", "C": "Hội nghị Trung ương 8", "D": "Hội nghị Trung ương 9"}, "ans": "A"}, {"ch": 4, "num": 152, "gid": 152, "q": "Đại hội lần thứ VII Quốc tế Cộng sản họp ở Matxcơva vào thời gian nào?", "options": {"A": "25-7 đến ngày 20-8-1935", "B": "25-7 đến ngày 25-8-1934", "C": "20-7 đến ngày 20-8-1936", "D": "10-7 đến ngày 20-7-1934"}, "ans": "A"}, {"ch": 4, "num": 153, "gid": 153, "q": "Ý nghĩa nào sau đây KHÔNG phải của phong trào 1936 - 1939?", "options": {"A": "Chứng minh năng lực lãnh đạo cách mạng của Đảng Cộng sản Đông Dương.", "B": "Buộc chính quyền thực dân phải thực hiện một số yêu sách về dân sinh, dân chủ.", "C": "Là cuộc tập dượt đầu tiên chuẩn bị cho Tổng khởi nghĩa tháng Tám sau này", "D": "Là cuộc tập dượt thứ hai chuẩn bị cho Tổng khởi nghĩa tháng Tám sau này"}, "ans": "C"}, {"ch": 4, "num": 154, "gid": 154, "q": "Được sự chỉ đạo của Quốc tế Cộng sản, ban lãnh đạo của Đảng ở nước ngoài được thành lập vào năm nào?", "options": {"A": "Năm 1932", "B": "Năm 1934", "C": "Năm 1936", "D": "1935"}, "ans": "B"}, {"ch": 4, "num": 155, "gid": 155, "q": "Được sự chỉ đạo của Quốc tế Cộng sản, ban lãnh đạo của Đảng ở nước ngoài do ai đứng đầu?", "options": {"A": "Nguyễn Ái Quốc", "B": "Nguyễn Văn Cừ", "C": "Hà Huy Tập", "D": "Lê Hồng Phong"}, "ans": "D"}, {"ch": 4, "num": 156, "gid": 156, "q": "Nội dung nào dưới đây phản ánh đúng ý nghĩa lịch sử của cuộc vận động dân chủ 1936 - 1939 ở Việt Nam?", "options": {"A": "Lần đầu tiên hình thành trên thực tế liên minh công - nông", "B": "Xây dựng được lực lượng chính trị quần chúng đông đảo cho cách mạng", "C": "Là cuộc diễn tập đầu tiên chuẩn bị cho Cách mạng tháng Tám năm 1945", "D": "Bước đầu khẳng định năng lực lãnh đạo của Đảng Cộng sản Đông Dương"}, "ans": "B"}, {"ch": 4, "num": 157, "gid": 157, "q": "Được sự giúp đỡ của Quốc tế Cộng sản, Đảng ta đã kịp thời công bố chương trình hành động của Đảng Cộng sản Đông Dương vào thời gian nào?", "options": {"A": "Tháng 5 năm 1931", "B": "Tháng 6 năm 1932", "C": "Tháng 7 năm 1932", "D": "Tháng 8 năm 1933"}, "ans": "B"}, {"ch": 4, "num": 158, "gid": 158, "q": "Quốc tế Cộng sản họp Đại hội lần thứ 7 ở đâu, khi nào?", "options": {"A": "Tháng 7 năm 1934, ở Béc lin", "B": "Tháng 5 năm 1935, ở Pari", "C": "Tháng 6 năm 1935, ở Luân Đôn", "D": "Tháng 7 năm 1935, ở Matxcơva"}, "ans": "D"}, {"ch": 4, "num": 159, "gid": 159, "q": "Cuộc diễn tập lần thứ hai của Đảng và và quần chúng chuẩn bị cho Tổng khởi nghĩa tháng Tám năm 1945 là", "options": {"A": "phong trào cách mạng 1930 - 1931", "B": "phong trào dân chủ 1936 - 1939", "C": "cao trào kháng Nhật cứu nước 1945", "D": "cuộc vận động giải phóng dân tộc 1939 - 1945"}, "ans": "B"}, {"ch": 4, "num": 160, "gid": 160, "q": "Đến tháng 3/1938, Mặt trận thống nhất nhân dân phản đế Đông Dương được đổi tên thành….", "options": {"A": "mặt trận dân tộc Đông Dương", "B": "mặt trận Phản đế Đông Dương", "C": "mặt trận Việt Minh", "D": "mặt trận Dân chủ Đông Dương"}, "ans": "D"}, {"ch": 4, "num": 161, "gid": 161, "q": "Hội nghị nào của Ban chấp hành Trung ương Đảng chủ trương tạm gác các khẩu hiệu \"độc lập dân tộc\" và \"cách mạng ruộng đất\"?", "options": {"A": "Hội nghị họp tháng 10-1930", "B": "Hội nghị họp tháng 7-1936", "C": "Hội nghị họp tháng 11-1939", "D": "Hội nghị họp tháng 5-1941"}, "ans": "B"}, {"ch": 4, "num": 162, "gid": 162, "q": "Nguyên nhân chủ yếu khiến cho cuộc vận động dân chủ 1936-1939 chấm dứt là gì?", "options": {"A": "Liên Xô suy yếu do bị chủ nghĩa đế quốc tấn công", "B": "Chiến tranh thế giới thứ hai bùng nổ", "C": "Bọn phản động thuộc địa phản công phong trào cách mạng", "D": "Đảng Cộng sản Đông Dương phải rút vào hoạt động bí mật"}, "ans": "B"}, {"ch": 4, "num": 163, "gid": 163, "q": "Tác phẩm “Vấn đề dân cày” do ai soạn thảo?", "options": {"A": "Trường Chinh và Lê Hồng Phong", "B": "Võ Nguyên Giáp và Trường Chinh", "C": "Nguyễn Văn Cừ và Lê Duẩn", "D": "Phạm Văn Đồng và Trần Phú"}, "ans": "B"}, {"ch": 4, "num": 164, "gid": 164, "q": "Mục tiêu cụ thể trước mắt của cao trào cách mạng 1936-1939 là gì?", "options": {"A": "Độc lập dân tộc", "B": "Các quyền dân chủ đơn sơ", "C": "Ruộng đất cho dân cày", "D": "Giải phóng dân tộc"}, "ans": "B"}, {"ch": 4, "num": 165, "gid": 165, "q": "Nội dung nào sau đây không phải là mục tiêu của cách mạng trong thời kỳ 1936 - 1939?", "options": {"A": "Chống đế quốc và phong kiến, làm cho nước Việt Nam, độc lập, tư do", "B": "Đấu tranh chống chế độ phản động thuộc địa và tay sai", "C": "Đấu tranh đòi tự do, dân sinh, dân chủ, cơm áo và hòa bình", "D": "Chống phát xít, chống chiến tranh đế quốc"}, "ans": "A"}, {"ch": 4, "num": 166, "gid": 166, "q": "Ai là người viết tác phẩm \"Tự chỉ trích\"?", "options": {"A": "Nguyễn Văn Cừ", "B": "Lê Hồng Phong", "C": "Hà Huy Tập", "D": "Nguyễn Ái Quốc"}, "ans": "A"}, {"ch": 4, "num": 167, "gid": 167, "q": "Chọn phương án đúng nhất: Phong trào 1936-1939, Đảng Cộng sản Đông Dương đã xuất bản các tờ báo công khai như…", "options": {"A": "Chuông rè, An Nam trẻ, Lao động", "B": "An Nam trẻ, Tin tức, Tiền phong", "C": "Tiền phong, Dân chúng, Lao động", "D": "Tiền phong, Thanh niên, Dân chúng"}, "ans": "C"}, {"ch": 4, "num": 168, "gid": 168, "q": "Cho biết đối tượng của cách mạng trong giai đoạn 1936 - 1939", "options": {"A": "Bọn đế quốc xâm lược", "B": "Địa chủ phong kiến", "C": "Đế quốc và phong kiến", "D": "Một bộ phận đế quốc xâm lược và tay sai"}, "ans": "D"}, {"ch": 4, "num": 169, "gid": 169, "q": "Phong trào dân chủ 1936-1939 ở Việt Nam đã buộc chính quyền thực dân Pháp…", "options": {"A": "nhượng bộ một số yêu sách về dân sinh dân chủ", "B": "tăng cường lực lượng để đàn áp phong trào", "C": "tăng các loại thuế cũ, đặt thêm nhiều loại thuế mới", "D": "nhượng bộ các quyền dân tộc cơ bản"}, "ans": "A"}, {"ch": 4, "num": 170, "gid": 170, "q": "Phong trào Đông Dương Đại hội sôi nổi nhất năm nào?", "options": {"A": "1936", "B": "1937", "C": "1938", "D": "1940"}, "ans": "A"}, {"ch": 4, "num": 171, "gid": 171, "q": "Phong trào 1936 - 1939 đã để lại bài học kinh nghiệm gì cho cách mạng Việt Nam?", "options": {"A": "Xây dựng liên minh công nông vững chắc", "B": "Dùng bạo lực để đấu tranh giành chính quyền", "C": "Tổ chức quần chúng đấu tranh công khai, hợp pháp", "D": "Xây dựng lực lượng vũ trang và chính trị hùng mạnh"}, "ans": "C"}, {"ch": 4, "num": 172, "gid": 172, "q": "Đại hội lần thứ VII của Quốc tế Cộng sản (7/1935) xác định kẻ thù nguy hiểm trước mắt của nhân dân thế giới là…", "options": {"A": "Chủ nghĩa đế quốc, thực dân", "B": "Chủ nghĩa phân biệt chủng tộc", "C": "Chủ nghĩa thực dân cũ", "D": "Chủ nghĩa phát xít"}, "ans": "D"}, {"ch": 4, "num": 173, "gid": 173, "q": "Trong cao trào dân chủ 1936 -1939 Đảng chủ trương tập hợp những lực lượng nào?", "options": {"A": "Công nhân và nông dân.", "B": "Cả dân tộc Việt Nam", "C": "Công nhân, nông dân, tiểu tư sản, tư sản, địa chủ", "D": "Mọi lực lượng dân tộc và một bộ phận người Pháp ở Đông Dương"}, "ans": "D"}, {"ch": 4, "num": 174, "gid": 174, "q": "Điểm giống nhau trong phong trào 1930-1931 và phong trào 1936- 1939 là gì?", "options": {"A": "Sử dụng hình thức đấu tranh phong phú, đa dạng", "B": "Sử dụng bạo lực cách mạng để giành chính quyền", "C": "Tập hợp quần chúng trong một mặt trận thống nhất", "D": "Để lại bài học về sự liên minh công nông"}, "ans": "A"}, {"ch": 4, "num": 175, "gid": 175, "q": "Phong trào dân chủ 1936-1939 ở Việt Nam mang tính dân tộc là nhận xét…", "options": {"A": "sai vì phong trào chỉ rõ những quyền dân chủ", "B": "sai vì phong trào chỉ chống bọn phản động thuộc địa", "C": "đúng vì phong trào đòi quyền lợi từ tay kẻ thù của dân tộc", "D": "đúng vì phong trào là một bộ phận của cách mạng thế giới"}, "ans": "C"}, {"ch": 4, "num": 176, "gid": 176, "q": "Nội dung nào đúng về việc xác định lực lượng cách mạng của phong trào dân chủ 1936 - 1939?", "options": {"A": "Chủ yếu là công nhân và nông dân", "B": "Chỉ có công nhân và nông dân", "C": "Các lực lượng dân chủ ở Đông Dương", "D": "Tất cả các lực lượng ở Đông Dương"}, "ans": "C"}, {"ch": 4, "num": 177, "gid": 177, "q": "Hình thức đấu tranh xuất hiện lần đầu tiên trong phong trào 1936 - 1939 ở Việt Nam là gì?", "options": {"A": "Đấu tranh báo chí", "B": "Đấu tranh đòi thả tù chính trị", "C": "Đấu tranh đòi tự do, dân sinh", "D": "Đấu tranh nghị trường"}, "ans": "D"}, {"ch": 4, "num": 178, "gid": 178, "q": "Phong trào dân chủ 1936 - 1939 ở Việt Nam có điểm gì mới so với phong trào cách mạng 1930 - 1931?", "options": {"A": "Kết hợp hình thức đấu tranh công khai, hợp pháp với bí mật bất hợp pháp", "B": "Đảng Cộng sản Đông Dương đề ra chủ trương cụ thể cho hoàn cảnh mới", "C": "Diễn ra sôi nổi, mạnh mẽ dưới nhiều hình thức đấu tranh", "D": "Là cuộc diễn tập chuẩn bị cho cuộc Tổng khởi nghĩa tháng Tám năm 1945"}, "ans": "A"}, {"ch": 4, "num": 179, "gid": 179, "q": "Hội nghị Trung ương lần thứ 7 diễn ra vào thời gian nào?", "options": {"A": "11-1939", "B": "11-1940", "C": "5-1941", "D": "4-1939"}, "ans": "B"}, {"ch": 4, "num": 180, "gid": 180, "q": "Phong trào 1936-1939 được gọi là cuộc vận động dân chủ vì…", "options": {"A": "hướng vào mục tiêu trước mắt đòi quyền tự do dân chủ", "B": "đã hưởng ứng cuộc vận động dân chủ trên thế giới", "C": "đã thành lập mặt trận dân chủ Đông Dương", "D": "chủ yếu là đấu tranh hòa bình, hợp pháp"}, "ans": "A"}, {"ch": 4, "num": 181, "gid": 181, "q": "Yếu tố khách quan nào đã tạo thuận lợi cho cuộc đấu tranh của nhân dân Việt Nam trong những năm 1936-1939?", "options": {"A": "Ở Đông Dương có toàn quyền mới", "B": "Quốc tế cộng sản tổ chức đại hội lần thứ V", "C": "Chính phủ mặt trận nhân dân lên cầm quyền ở Pháp", "D": "Chính phủ phát xít chuẩn bị gây chiến tranh thế giới"}, "ans": "C"}, {"ch": 4, "num": 182, "gid": 182, "q": "Mặt trận Việt Nam độc lập đồng minh (Việt Minh) được thành lập năm nào?", "options": {"A": "1940", "B": "1941", "C": "1942", "D": "1943"}, "ans": "B"}, {"ch": 4, "num": 183, "gid": 183, "q": "Nội dung nào dưới đây phản ánh đúng bài học kinh nghiệm mà Đảng Cộng sản Đông Dương có thể rút ra từ phong trào dân chủ 1936 - 1939?", "options": {"A": "Lãnh đạo quần chúng giành chính quyền bằng bạo lực", "B": "Xây dựng mặt trận dân tộc thống nhất", "C": "Xây dựng chính quyền cách mạng", "D": "Lãnh đạo nhân dân tiến hành khởi nghĩa từng phần"}, "ans": "B"}, {"ch": 4, "num": 184, "gid": 184, "q": "Khẩu hiệu nào sau được nêu ra trong Cao trào kháng Nhật cứu nước?", "options": {"A": "Đánh đuổi phát xít Nhật - Pháp", "B": "Đánh đuổi phát xít Nhật", "C": "Giải quyết nạn đói", "D": "Chống nhổ lúa trồng đay"}, "ans": "A"}, {"ch": 4, "num": 185, "gid": 185, "q": "Những hạn chế của Luận cương chính trị tháng 10/1930 bước đầu được Đảng Cộng sản Đông Dương khắc phục tại…", "options": {"A": "Hội nghị ban chấp hành Trung ương Đảng tháng 11/1939", "B": "Hội nghị Ban Chấp hành Trung ương Đảng tháng 7/1936", "C": "Hội nghị Ban Chấp hành Trung ương Đảng tháng 5/1941", "D": "Hội nghị Ban Chấp hành Trung ương Đảng tháng 11/1940"}, "ans": "B"}, {"ch": 4, "num": 186, "gid": 186, "q": "Cao trào kháng Nhật cứu nước đã diễn ra ở vùng rừng núi và trung du Bắc kỳ với hình thức nào là chủ yếu?", "options": {"A": "khởi nghĩa từng phần", "B": "vũ trang tuyên truyền", "C": "chiến tranh du kích cục bộ", "D": "đấu tranh báo chí"}, "ans": "C"}, {"ch": 4, "num": 187, "gid": 187, "q": "Trong cao trào kháng Nhật cứu nước, phong trào \"Phá kho thóc của Nhật để giải quyết nạn đói\" đã diễn ra mạnh mẽ ở đâu?", "options": {"A": "Đồng bằng Nam Bộ", "B": "Đồng bằng Bắc Bộ và Bắc Trung Bộ", "C": "Đồng bằng Bắc Bộ", "D": "Đồng bằng Trung Bộ"}, "ans": "B"}, {"ch": 4, "num": 188, "gid": 188, "q": "Hội nghị Ban chấp hành Trung ương Đảng họp tháng 7 -1936 chủ trương thành lập mặt trận nào?", "options": {"A": "Mặt trận dân chủ Đông Dương", "B": "Mặt trận nhân dân phản đế Đông Dương", "C": "Mặt trận dân tộc thống nhất phản đế Đông Dương", "D": "Mặt trận phản đế đồng minh Đông Dương"}, "ans": "B"}, {"ch": 4, "num": 189, "gid": 189, "q": "Cho biết hình thức tổ chức và đấu tranh trong giai đoạn 1936-1939?", "options": {"A": "Công khai, hợp pháp", "B": "Nửa công khai, nửa hợp pháp", "C": "Bí mật, bất hợp pháp", "D": "Cả A, B, C"}, "ans": "B"}, {"ch": 4, "num": 190, "gid": 190, "q": "Điều kiện nào tạo ra khả năng đấu tranh công khai hợp pháp cho phong trào cách mạng Đông Dương giai đoạn 1936-1939?", "options": {"A": "Sự xuất hiện chủ nghĩa phát xít và nguy cơ chiến tranh thế giới", "B": "Chủ trương chuyển hướng chiến lược cách mạng thế giới của Quốc tế Cộng sản", "C": "Mặt trận nhân dân Pháp lên cầm quyền", "D": "Cả A, B, C"}, "ans": "C"}, {"ch": 4, "num": 191, "gid": 191, "q": "Lần đầu tiên Ban chấp hành Trung ương Đảng chủ trương thành lập chính quyền nhà nước với hình thức cộng hoà dân chủ tại Hội nghị nào?", "options": {"A": "Hội nghị họp tháng 10 - 1930", "B": "Hội nghị họp tháng 11 - 1939", "C": "Hội nghị họp tháng 11 - 1940", "D": "Hội nghị họp tháng 5 - 1941"}, "ans": "B"}, {"ch": 4, "num": 192, "gid": 192, "q": "Ai chủ trì Hội nghị Ban Chấp hành Trung ương Đảng tháng 11/1940?", "options": {"A": "Nguyễn Ái Quốc", "B": "Nguyễn Văn Cừ", "C": "Trường Chinh", "D": "Lê Hồng Phong"}, "ans": "C"}, {"ch": 4, "num": 193, "gid": 193, "q": "Chủ trương điều chỉnh chiến lược cách mạng của Đảng được bắt đầu từ Hội nghị Trung ương nào?", "options": {"A": "Hội nghị Trung ương 6", "B": "Hội nghị Trung ương 7", "C": "Hội nghị Trung ương 8", "D": "Hội nghị Trung ương 9"}, "ans": "A"}, {"ch": 4, "num": 194, "gid": 194, "q": "Hội nghị Trung ương 6 (11-1939) họp tại đâu?", "options": {"A": "Tân Trào (Tuyên Quang)", "B": "Bà Điểm (Gia Định)", "C": "Đình Bảng (Bắc Ninh)", "D": "Thái Nguyên"}, "ans": "B"}, {"ch": 4, "num": 195, "gid": 195, "q": "Quân đội phát xít Nhật vào xâm lược nước ta tháng, năm nào?", "options": {"A": "9 - 1939", "B": "9 - 1940", "C": "3 - 1941", "D": "2 - 1942"}, "ans": "B"}, {"ch": 4, "num": 196, "gid": 196, "q": "Hội nghị nào của Ban chấp hành Trung ương Đảng nhấn mạnh giải phóng dân tộc là nhiệm vụ bức thiết nhất?", "options": {"A": "Hội nghị họp tháng 10 - 1930", "B": "Hội nghị họp tháng 11 - 1939", "C": "Hội nghị họp tháng 11 - 1940", "D": "Hội nghị họp tháng 5 - 1941"}, "ans": "D"}, {"ch": 4, "num": 197, "gid": 197, "q": "Hội nghị Ban Chấp hành TW Đảng 5/1941 họp ở đâu? Do ai chủ trì?", "options": {"A": "Cao Bằng - Nguyễn Ái Quốc", "B": "Thái Nguyên - Trường Chinh", "C": "Bắc Cạn - Trường Chinh", "D": "Tuyên Quang - Nguyễn Ái Quốc"}, "ans": "A"}, {"ch": 4, "num": 198, "gid": 198, "q": "Cuộc khởi nghĩa Bắc Sơn nổ ra ngày nào?", "options": {"A": "22/9/1940", "B": "27/9/1940", "C": "23/11/1940", "D": "20/11/1940"}, "ans": "B"}, {"ch": 4, "num": 199, "gid": 199, "q": "Bạn hãy cho biết tên gọi của các tổ chức quần chúng trong mặt trận Việt Minh?", "options": {"A": "Dân chủ", "B": "Cứu quốc", "C": "Phản đế", "D": "Giải phóng"}, "ans": "B"}, {"ch": 4, "num": 200, "gid": 200, "q": "Mặt trận Việt Minh ra Tuyên ngôn về sự ra đời của Mặt trận vào thời gian nào?", "options": {"A": "Tháng 5 - 1940", "B": "Tháng 6 - 1941", "C": "Tháng 10 - 1941", "D": "Tháng 11 - 1942"}, "ans": "C"}, {"ch": 5, "num": 201, "gid": 201, "q": "Ban chấp hành Trung ương Đảng chủ trương thành lập nước Việt Nam dân chủ cộng hoà tại Hội nghị nào?", "options": {"A": "Hội nghị họp tháng 10 - 1930", "B": "Hội nghị họp tháng 11 - 1939", "C": "Hội nghị họp tháng 11 - 1940", "D": "Hội nghị họp tháng 5 - 1941"}, "ans": "D"}, {"ch": 5, "num": 202, "gid": 202, "q": "Phong trào đấu tranh tiêu biểu nhất nhằm đòi quyền tự do, dân sinh, dân chủ trong thời kỳ 1936 - 1939 là…", "options": {"A": "phong trào Đông Dương đại hội", "B": "mít tinh kỷ niệm ngày Quốc tế lao động (1/5/1938)", "C": "vận động đưa người của Mặt trận dân chủ Đông Dương ứng cử vào Viện Dân biểu", "D": "xuất bản nhiều tờ báo công khai tuyên truyền vận động nhân dân đấu tranh"}, "ans": "A"}, {"ch": 5, "num": 203, "gid": 203, "q": "Hội nghị Ban Chấp hành Trung ương Đảng Cộng sản Đông Dương (7/1936) khẳng định nhiệm vụ chiến lược của cách mạng tư sản dân quyền ở Đông Dương là", "options": {"A": "chống đế quốc và chống phong kiến", "B": "chống phát xít và chống chiến tranh", "C": "chống chiến tranh và bảo vệ hòa bình", "D": "chống chế độ phản động thuộc địa và tay sai."}, "ans": "A"}, {"ch": 5, "num": 204, "gid": 204, "q": "Lá cờ đỏ sao vàng lần đầu tiên xuất hiện trong cuộc khởi nghĩa nào?", "options": {"A": "Khởi nghĩa Bắc Sơn", "B": "Khởi nghĩa Ba Tơ", "C": "Khởi nghĩa Nam Kì", "D": "Binh biến Đô Lương"}, "ans": "C"}, {"ch": 5, "num": 205, "gid": 205, "q": "Đội Việt Nam tuyên truyền giải phóng quân lúc đầu được thành lập có bao nhiêu chiến sĩ?", "options": {"A": "33", "B": "34", "C": "35", "D": "36"}, "ans": "B"}, {"ch": 5, "num": 206, "gid": 206, "q": "Ban chấp hành Trung ương Đảng chủ trương giải quyết vấn đề dân tộc trong khuôn khổ từng nước ở Đông Dương vào thời gian nào?", "options": {"A": "Tháng 10 - 1930", "B": "Tháng 11 - 1939", "C": "Tháng 11 - 1940", "D": "Tháng 5 - 1941"}, "ans": "D"}, {"ch": 5, "num": 207, "gid": 207, "q": "Một đội vũ trang nhỏ được thành lập ở Cao Bằng gồm 12 chiến sĩ được thành lập vào thời gian nào?", "options": {"A": "Đầu năm 1941", "B": "Cuối năm 1941", "C": "Đầu năm 1944", "D": "Cuối năm 1944"}, "ans": "A"}, {"ch": 5, "num": 208, "gid": 208, "q": "Tổng bộ Việt Minh ra chỉ thị \"Sửa soạn khởi nghĩa\" vào thời gian nào?", "options": {"A": "5-1944", "B": "3-1945", "C": "8-1945", "D": "6-1945"}, "ans": "A"}, {"ch": 5, "num": 209, "gid": 209, "q": "Việt Nam Tuyên truyền giải phóng quân được thành lập khi nào?", "options": {"A": "22-12-1944", "B": "19-12-1946", "C": "15-5-1945", "D": "10-5-1945"}, "ans": "A"}, {"ch": 5, "num": 210, "gid": 210, "q": "Việt Nam Giải phóng quân được thành lập vào thời gian nào?", "options": {"A": "tháng 9-1940", "B": "tháng 12-1941", "C": "tháng 12-1944", "D": "tháng 5-1945"}, "ans": "D"}, {"ch": 5, "num": 211, "gid": 211, "q": "Tài liệu nào sau đây được đánh giá như một văn kiện mang tính chất cương lĩnh quân sự đầu tiên của Đảng?", "options": {"A": "Đường cách mạng", "B": "Cách đánh du kích", "C": "Con đường giải phóng", "D": "Chỉ thị thành lập đội Việt Nam tuyên truyền giải phóng quân"}, "ans": "D"}, {"ch": 5, "num": 212, "gid": 212, "q": "Chỉ thị \"Nhật - Pháp bắn nhau và hành động của chúng ta\" ra đời khi nào?", "options": {"A": "9/3/1945", "B": "12/3/1945", "C": "10/3/1946", "D": "12/3/1946"}, "ans": "B"}, {"ch": 5, "num": 213, "gid": 213, "q": "Bản Chỉ thị “Nhật, Pháp bắn nhau và hành động của chúng ta” phản ánh nội dung của Hội nghị nào?", "options": {"A": "Hội nghị Ban chấp hành Trung ương Đảng họp tháng 5-1941", "B": "Hội nghị Ban Thường vụ Trung ương Đảng họp tháng 2-1943", "C": "Hội nghị Ban Thường vụ Trung ương Đảng họp tháng 3-1945", "D": "Hội nghị quân sự cách mạng Bắc kỳ họp tháng 4-1945"}, "ans": "C"}, {"ch": 5, "num": 214, "gid": 214, "q": "Hội văn hoá cứu quốc được thành lập vào thời gian nào?", "options": {"A": "Năm 1941", "B": "Năm 1943", "C": "Năm 1944", "D": "Năm 1945"}, "ans": "B"}, {"ch": 5, "num": 215, "gid": 215, "q": "Trong cao trào vận động cứu nước 1939-1945, chiến khu cách mạng được xây dựng ở vùng Chí Linh - Đông Triều có tên là gì?", "options": {"A": "Trần Hưng Đạo", "B": "Hoàng Hoa Thám", "C": "Lê Lợi", "D": "Quang Trung"}, "ans": "A"}, {"ch": 5, "num": 216, "gid": 216, "q": "Chiến khu Hoà - Ninh - Thanh còn có tên là gì?", "options": {"A": "Trần Hưng Đạo", "B": "Hoàng Hoa Thám", "C": "Lê Lợi", "D": "Quang Trung"}, "ans": "D"}, {"ch": 5, "num": 217, "gid": 217, "q": "Chọn phương án đúng nhất: Ngày 04/6/1945, khu giải phóng Việt Bắc được thành lập và được xem là hình ảnh thu nhỏ của nước Việt Nam mới. Khu giải phóng Việt Bắc gồm một phần những tỉnh nào?", "options": {"A": "Cao Bằng, Bắc Cạn, Hà Tây, Tuyên Quang, Thái Nguyên", "B": "Cao Bằng, Bắc Cạn, Lạng Sơn, Hà Giang, Tuyên Quang, Thái Nguyên", "C": "Hưng Yên, Bắc Cạn, Lạng Sơn, Hà Giang, Tuyên Quang, Thái Nguyên", "D": "Cao Bằng, Bắc Cạn, Lạng Sơn, Hà Giang, Tuyên Quang, Yên Bái"}, "ans": "B"}, {"ch": 5, "num": 218, "gid": 218, "q": "Chỉ thị Kháng chiến kiến quốc của Trung ương Đảng ngày 25/11/1945, xác định nhiệm vụ nào là trung tâm, bao trùm nhất?", "options": {"A": "Củng cố, bảo vệ chính quyền cách mạng", "B": "Chống thực dân Pháp xâm lược", "C": "Cải thiện đời sống nhân dân", "D": "Cả A, B và C"}, "ans": "A"}, {"ch": 5, "num": 219, "gid": 219, "q": "Chiến khu cách mạng nào được gọi là Đệ tứ chiến khu?", "options": {"A": "Trần Hưng Đạo", "B": "Hoàng Hoa Thám", "C": "Lê Lợi", "D": "Quang Trung"}, "ans": "A"}, {"ch": 5, "num": 220, "gid": 220, "q": "Hội nghị quân sự cách mạng Bắc Kỳ chủ trương thành lập chiến khu cách mạng nào ở Nam Kỳ?", "options": {"A": "Trưng Trắc", "B": "Phan Đình Phùng", "C": "Nguyễn Tri Phương", "D": "Hoàng Hoa Thám"}, "ans": "C"}, {"ch": 5, "num": 221, "gid": 221, "q": "Hình thức hoạt động chủ yếu ở các đô thị trong cao trào kháng Nhật cứu nước là gì?", "options": {"A": "vũ trang tuyên truyền", "B": "diệt ác trừ gian", "C": "vũ trang tuyên truyền và diệt ác trừ gian", "D": "đấu tranh báo chí và đấu tranh nghị trường"}, "ans": "C"}, {"ch": 5, "num": 222, "gid": 222, "q": "Hội nghị quân sự cách mạng Bắc kỳ họp vào thời gian nào?", "options": {"A": "tháng 3-1945", "B": "tháng 4-1945", "C": "tháng 5-1945", "D": "tháng 6-1945"}, "ans": "B"}, {"ch": 5, "num": 223, "gid": 223, "q": "Ngày 9-3-1945 ở Đông Dương xảy ra sự kiện gì?", "options": {"A": "Nhật vượt biên giới Việt – Trung, đánh chiếm Lạng Sơn", "B": "Cuộc khởi nghĩa Bắc Sơn bùng nổ", "C": "Nhật đảo chính Pháp, độc chiếm Đông Dương", "D": "Cao trào Kháng Nhật cứu nước bùng nổ"}, "ans": "C"}, {"ch": 5, "num": 224, "gid": 224, "q": "Hội nghị quân sự cách mạng Bắc kỳ do ai triệu tập?", "options": {"A": "Ban Thường vụ Trung ương Đảng", "B": "Tổng bộ Việt Minh", "C": "Ban chấp hành Trung ương Đảng", "D": "Xứ uỷ Bắc Kỳ"}, "ans": "A"}, {"ch": 5, "num": 225, "gid": 225, "q": "Hội nghị Ban chấp hành Trung ương Đảng lần thứ 8 (5/1941) được tiến hành ở đâu?", "options": {"A": "Pắc Bó (Cao Bằng)", "B": "Tân Trào (Tuyên Quang)", "C": "Bà Điểm (Hóc Môn)", "D": "Bắc Sơn - Võ Nhai"}, "ans": "A"}, {"ch": 5, "num": 226, "gid": 226, "q": "Tổ chức nào triệu tập Đại hội quốc dân họp tại Tân Trào?", "options": {"A": "Ban Thường vụ Trung ương Đảng", "B": "Ban chấp hành Trung ương Đảng", "C": "Tổng bộ Việt Minh", "D": "Uỷ ban khởi nghĩa"}, "ans": "C"}, {"ch": 5, "num": 227, "gid": 227, "q": "Nguyên nhân quyết định nhất đến thắng lợi của cách mạng tháng Tám 1945 là gì?", "options": {"A": "Truyền thống yêu nước, tinh thần đấu tranh kiên cường bất khuất của dân tộc", "B": "Sự lãnh đạo đúng đắn, sáng tạo của Đảng, đứng đầu là Chủ tịch Hồ Chí Minh", "C": "Phát xít Nhật đầu hàng quân Đồng minh vô điều kiện", "D": "Đảng xây dựng được liên minh công - nông vững chắc"}, "ans": "B"}, {"ch": 5, "num": 228, "gid": 228, "q": "Năm 1942, tỉnh nào ở Việt Nam được xem là nơi thí điểm xây dựng các Hội Cứu quốc?", "options": {"A": "Cao Bằng", "B": "Bắc Cạn", "C": "Lạng Sơn", "D": "Thái Nguyên"}, "ans": "A"}, {"ch": 5, "num": 229, "gid": 229, "q": "Hội nghị Trung ương Đảng (11/1939) đã đánh dấu sự chuyển hướng đúng đắn về chỉ đạo chiến lược cách mạng vì…", "options": {"A": "giương cao ngọn cờ giải phóng dân tộc", "B": "đã chuyển từ hoạt động hợp pháp, nửa hợp pháp sang hoạt động bí mật", "C": "xác định kẻ thù chủ yếu trước mắt là phát xít Nhật", "D": "giải quyết kịp thời vấn đề ruộng đất cho nông dân"}, "ans": "A"}, {"ch": 5, "num": 230, "gid": 230, "q": "Hội nghị toàn quốc của Đảng Cộng sản Đông Dương họp ở Tân Trào trong thời gian nào?", "options": {"A": "15 - 19/8/1941", "B": "13 - 15/8/1945", "C": "15 - 19/8/1945", "D": "12 – 17/7/1945"}, "ans": "B"}, {"ch": 5, "num": 231, "gid": 231, "q": "Thời cơ “ngàn năm có một” để nhân dân Việt Nam tiến hành Tổng khởi nghĩa tháng 8 - 1945 chỉ xuất hiện trong thời gian…", "options": {"A": "từ khi Nhật đầu hàng đồng minh đến sau khi quân Đồng minh vào Đông Dương", "B": "từ khi Nhật đầu hàng đồng minh đến trước khi quân đồng minh vào Đông Dương", "C": "từ khi Nhật đảo chính Pháp đến trước khi quân đồng minh vào Đông Dương", "D": "từ khi Nhật đảo chính Pháp đến khi Nhật đầu hàng đồng minh"}, "ans": "B"}, {"ch": 5, "num": 232, "gid": 232, "q": "Khẩu hiệu: “Đánh đuổi phát xít Nhật” được nêu ra trong…", "options": {"A": "Hội nghị Ban chấp hành Trung ương Đảng lần thứ 6 (11/1939)", "B": "Hội nghị Ban chấp hành Trung ương Đảng lần thứ 8 (5/1941)", "C": "Hội nghị quân sự cách mạng Bắc Kì (4/1945)", "D": "Chỉ thị của Ban Thường vụ Trung ương Đảng (12/03/1945)"}, "ans": "D"}, {"ch": 5, "num": 233, "gid": 233, "q": "Uỷ ban dân tộc giải phóng do ai làm chủ tịch?", "options": {"A": "Hồ Chí Minh", "B": "Trường Chinh", "C": "Phạm Văn Đồng", "D": "Võ Nguyên Giáp"}, "ans": "A"}, {"ch": 5, "num": 234, "gid": 234, "q": "Khi về Việt Nam (đầu năm 1941), Nguyễn Ái Quốc chọn Cao Bằng để xây dựng căn cứ địa cách mạng vì đó là nơi có…", "options": {"A": "lực lượng chính trị được tổ chức và phát triển", "B": "các đội du kích địa phương hoạt động mạnh", "C": "hệ thống đường giao thông phát triển đồng bộ", "D": "lực lượng dân quân tự vệ phát triển mạnh"}, "ans": "A"}, {"ch": 5, "num": 235, "gid": 235, "q": "Thời cơ khách quan thuận lợi để Cách mạng tháng 8/1945 thắng lợi nhanh chóng và ít đổ máu là…", "options": {"A": "Nhật hất cẳng Pháp, nhân dân Việt Nam chỉ phải đối phó với một kẻ thù", "B": "lực lượng cách mạng đã lớn mạnh và sẵn sàng nổi dậy", "C": "Nhật đầu hàng Đồng minh và quân Đồng minh chưa vào Đông Dương", "D": "Mĩ ném hai quả bom nguyên tử xuống Nhật khiến quân Nhật suy yếu"}, "ans": "C"}, {"ch": 5, "num": 236, "gid": 236, "q": "Quốc dân Đại hội Tân trào họp tháng 8 - 1945 ở huyện nào?", "options": {"A": "Chiêm Hoá (Tuyên Quang)", "B": "Định hoá (Thái nguyên)", "C": "Sơn Dương (Tuyên Quang)", "D": "Đại Từ (Thái Nguyên)"}, "ans": "C"}, {"ch": 5, "num": 237, "gid": 237, "q": "“…Giờ quyết định cho vận mệnh dân tộc Việt Nam đã đến. Toàn quốc đồng bào hãy đứng dậy đem sức ta mà tự giải phóng cho ta...”. Đoạn văn trên được trích dẫn từ", "options": {"A": "Đại hội quốc dân ở Tân Trào (16/8/1945)", "B": "Quân lệnh số 1 kêu gọi toàn quốc nổi dậy khởi nghĩa", "C": "Thư kêu gọi Tổng khởi nghĩa của Chủ tịch Hồ Chí Minh", "D": "Hội nghị toàn quốc của Đảng họp ở Tân Trào (15/8/1945)"}, "ans": "C"}, {"ch": 5, "num": 238, "gid": 238, "q": "Quốc dân Đại hội Tân trào tháng 8 - 1945 đã không quyết định những nội dung nào dưới đây:", "options": {"A": "Quyết định Tổng khởi nghĩa", "B": "10 Chính sách của Việt Minh.", "C": "Quyết định thành lập Uỷ ban giải phóng ở Hà Nội", "D": "Quyết định thành lập Uỷ ban giải phóng dân tộc, quy định Quốc kỳ, Quốc ca."}, "ans": "C"}, {"ch": 5, "num": 239, "gid": 239, "q": "Từ tháng 6 - 1945, căn cứ địa chính của cách mạng Việt Nam là", "options": {"A": "căn cứ địa Bắc Sơn - Võ Nhai", "B": "căn cứ địa Cao Bằng", "C": "khu Giải Phóng Việt Bắc", "D": "chiến khu Tân Trào"}, "ans": "C"}, {"ch": 5, "num": 240, "gid": 240, "q": "Từ năm 1930-1945 sự kiện nào đánh dấu bước phát triển nhảy vọt của cách mạng Việt Nam, mở ra một bước ngoặt lớn trong lịch sử dân tộc?", "options": {"A": "Nguyễn Ái Quốc về nước trực tiếp lãnh đạo cách mạng (1941)", "B": "Sự thành lập Mặt trận Việt Minh (1941)", "C": "Mặt trận thống nhất dân chủ Đông Dương ra đời (1936)", "D": "Thắng lợi Cách mạng tháng Tám 1945"}, "ans": "D"}, {"ch": 5, "num": 241, "gid": 241, "q": "Chiều 30/8/1945, vua Bảo Đại thoái vị. Sự kiện này có ý nghĩa gì?", "options": {"A": "Chế độ phong kiến Việt Nam hoàn toàn chấm dứt", "B": "Đánh dấu Tổng khởi nghĩa tháng Tám giành thắng lợi trên cả nước", "C": "Đánh dấu sự bùng nổ của Cách mạng tháng Tám (1945)", "D": "Tạo điều kiện thuận lợi cho khởi nghĩa giành chính quyền trên cả nước"}, "ans": "A"}, {"ch": 5, "num": 242, "gid": 242, "q": "Hội nghị nào đã quyết định phát động toàn dân nổi dậy tổng khởi nghĩa giành chính quyền?", "options": {"A": "Hội nghị Ban chấp hành Trung ương Đảng", "B": "Hội nghị Ban thường vụ Trung ương Đảng", "C": "Hội nghị đại biểu toàn quốc của Đảng", "D": "Hội nghị Tổng bộ Việt Minh"}, "ans": "C"}, {"ch": 5, "num": 243, "gid": 243, "q": "Nội dung nào sau đây không có trong chỉ thị “Nhật – Pháp bắn nhau và hành động của chúng ta”?", "options": {"A": "Xác định kẻ thù chính của nhân dân Đông Dương là thực dân Pháp", "B": "Xác định kẻ thù chính của nhân dân Đông Dương là phát xít Nhật", "C": "Thay khẩu hiệu “đánh đuổi Pháp – Nhật” bằng khẩu hiệu “đánh đuổi phát xít Nhật”", "D": "Phát động cao trào kháng Nhật cứu nước"}, "ans": "A"}, {"ch": 5, "num": 244, "gid": 244, "q": "Trong Tổng khởi nghĩa tháng Tám 1945, lực lượng vũ trang của cách mạng Việt Nam có tên gọi là…", "options": {"A": "Quân đội quốc gia Việt Nam", "B": "Việt Nam giải phóng quân", "C": "Việt Nam cứu quốc quân", "D": "Việt Nam tuyên truyền giải phóng quân"}, "ans": "B"}, {"ch": 5, "num": 245, "gid": 245, "q": "Trong thời kì 1939-1945, căn cứ địa đầu tiên của cách mạng Việt Nam là…", "options": {"A": "Cao Bằng", "B": "Bắc Sơn-Võ Nhai", "C": "Việt Bắc", "D": "Cao - Bắc - Lạng"}, "ans": "B"}, {"ch": 5, "num": 246, "gid": 246, "q": "Hội nghị lần thứ 8 Ban chấp hành Trung ương Đảng Cộng Sản Đông Dương (5/1941) đã quyết định thành lập mặt trận nào?", "options": {"A": "Mặt trận Việt Minh", "B": "Mặt trận phản đế Đông Dương", "C": "Mặt trận Thống nhất nhân dân phản đế Đông Dương", "D": "Mặt trận dân chủ Đông Dương"}, "ans": "A"}, {"ch": 5, "num": 247, "gid": 247, "q": "Ban Thường vụ Trung ương Đảng phát động cao trào kháng Nhật cứu nước trong hoàn cảnh nào?", "options": {"A": "Nhật đầu hàng Đồng minh không điều kiện", "B": "Nhật đảo chính Pháp trên toàn Đông Dương", "C": "Nhật vượt biên giới Việt – Trung, tiến vào Lạng Sơn", "D": "Nhật vào Đông Dương, Pháp đầu hàng, làm tay sai cho Nhật"}, "ans": "B"}, {"ch": 5, "num": 248, "gid": 248, "q": "Ở Việt Nam, Đảng Cộng sản Đông Dương phát lệnh Tổng khởi nghĩa trong cả nước khi…", "options": {"A": "Liên Xô tuyên chiến với phát xít Nhật", "B": "Hồng quân Liên Xô tấn công quân Nhật ở Đông Bắc Trung Quốc", "C": "Nhật đảo chính Pháp độc chiếm Đông Dương", "D": "Nhận được những thông tin về việc Nhật đầu hàng Đồng Minh"}, "ans": "D"}, {"ch": 5, "num": 249, "gid": 249, "q": "Nhân dân ta phải tiến hành tổng khởi nghĩa giành chính quyền trước khi quân Đồng minh vào Đông Dương vì:", "options": {"A": "đó là lúc so sánh lực lượng có lợi nhất đối với cách mạng", "B": "đó là lúc kẻ thù cũ đã ngã gục nhưng kẻ thù mới chưa kịp đến", "C": "quân Đồng minh có thể dựng ra một chính quyền trái với ý chí và nguyện vọng của nhân dân ta", "D": "Cả A, B, C"}, "ans": "D"}, {"ch": 5, "num": 250, "gid": 250, "q": "Chế độ phong kiến Việt Nam hoàn toàn sụp đổ sau sự kiện gì?", "options": {"A": "Vua Bảo Đại tuyên bố thoái vị", "B": "Chủ tịch Hồ Chí Minh đọc Tuyên ngôn Độc lập", "C": "Thành lập ủy ban Dân tộc giải phóng Việt Nam", "D": "Giành được chính quyền ở Huế"}, "ans": "A"}, {"ch": 5, "num": 251, "gid": 251, "q": "Nguyên nhân khách quan góp phần làm nên thắng lợi của cách mạng tháng Tám năm 1945 là", "options": {"A": "Dân tộc Việt Nam vốn có truyền thống yêu nước, đấu tranh kiên cường", "B": "Sự lãnh đạo đúng đắn, sáng tạo của Đảng do Hồ Chí Minh đứng đầu", "C": "Đảng Cộng sản Đông Dương có quá trình chuẩn bị lâu dài", "D": "Chiến thắng của Đồng minh trong cuộc chiến tranh chống phát xít"}, "ans": "D"}, {"ch": 5, "num": 252, "gid": 252, "q": "Ý nghĩa quốc tế to lớn của cách mạng tháng Tám năm 1945 là", "options": {"A": "mở ra bước ngoặt lớn trong lịch sử dân tộc, đánh đuổi Pháp – Nhật", "B": "mở đầu kỉ nguyên độc lập, tự do, nhân dân nắm chính quyền", "C": "lập nên nước Việt Nam Dân chủ Cộng hòa", "D": "cổ vũ các dân tộc thuộc địa đấu tranh tự giải phóng"}, "ans": "D"}, {"ch": 5, "num": 253, "gid": 253, "q": "Tình hình đất nước ta sau cách mạng tháng Tám năm 1945 được ví như hình ảnh:", "options": {"A": "Nước sôi lửa nóng", "B": "Nước sôi lửa bỏng", "C": "Ngàn cân treo sợi tóc", "D": "Trứng nước"}, "ans": "C"}, {"ch": 5, "num": 254, "gid": 254, "q": "Ngày 4-6-1945, theo chỉ thị của Hồ Chí Minh, khu giải phóng Việt Bắc được thành lập với thủ đô của khu giải phóng là…", "options": {"A": "Bắc Cạn", "B": "Pắc Bó", "C": "Tân Trào", "D": "Cao Bằng"}, "ans": "C"}, {"ch": 5, "num": 255, "gid": 255, "q": "Những khó khăn, thách thức đối với Việt Nam sau cách mạng tháng Tám - 1945:", "options": {"A": "Các thế lực đế quốc, phản động bao vây, chống phá", "B": "Kinh tế kiệt quệ và nạn đói hoành hành", "C": "Hơn 90% dân số không biết chữ", "D": "Cả A, B, C"}, "ans": "D"}, {"ch": 5, "num": 256, "gid": 256, "q": "Những thuận lợi căn bản của đất nước sau cách mạng tháng Tám – 1945 là gì?", "options": {"A": "Cách mạng thế giới phát triển mạnh mẽ", "B": "Hệ thống chính quyền cách mạng nhân dân được thiết lập", "C": "Nhân dân có quyết tâm bảo vệ chế độ mới", "D": "Cả A, B, C"}, "ans": "D"}];
+
+    const ANSWERS_KEY = "lsd_ch1_256_answers";
+    const OPTS_KEY = "lsd_ch1_256_opt_orders";
+
+    let userAnswers = JSON.parse(localStorage.getItem(ANSWERS_KEY) || "{}");
+    let optOrders = JSON.parse(localStorage.getItem(OPTS_KEY) || "{}");
+    let QUIZ_DATA = [];
+    let examSubmitted = false;
+    let randomSubset = [];
+    let currentPage = 1;
+    const PAGE_SIZE = 50;
+
+    const container = document.getElementById("quizContainer");
+    const paginationBar = document.getElementById("paginationBar");
+    const chapterFilter = document.getElementById("chapterFilter");
+    const modeSelect = document.getElementById("modeSelect");
+    const searchInput = document.getElementById("searchInput");
+    const onlyWrongFilter = document.getElementById("onlyWrongFilter");
+    const onlyUnansweredFilter = document.getElementById("onlyUnansweredFilter");
+    const submitExamBtn = document.getElementById("submitExamBtn");
+    const reshuffleBtn = document.getElementById("reshuffleBtn");
+    const shuffleOptsBtn = document.getElementById("shuffleOptsBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function getQId(item) {
+      return `q${item.gid}`;
+    }
+
+    function rebuildQuizData() {
+      const keys = ["A", "B", "C", "D"];
+      QUIZ_DATA = BASE_QUIZ_DATA.map(item => {
+        const id = getQId(item);
+        const perm = optOrders[id];
+        if (!perm || perm.length !== 4) return item;
+        const newOptions = {};
+        let newAns = item.ans;
+        keys.forEach((k, idx) => {
+          const origKey = perm[idx];
+          newOptions[k] = item.options[origKey];
+          if (origKey === item.ans) newAns = k;
+        });
+        return { ...item, options: newOptions, ans: newAns };
+      });
+    }
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function generateRandom40() {
+      const ch = chapterFilter.value;
+      const pool = ch === "all" ? [...QUIZ_DATA] : QUIZ_DATA.filter(x => String(x.ch) === ch);
+      shuffleArray(pool);
+      randomSubset = pool.slice(0, 40);
+      examSubmitted = false;
+      currentPage = 1;
+    }
+
+    function getFilteredQuestions() {
+      const mode = modeSelect.value;
+      let list = mode === "random40" ? randomSubset : QUIZ_DATA;
+      const ch = chapterFilter.value;
+      const kw = searchInput.value.trim().toLowerCase();
+      const onlyWrong = onlyWrongFilter.checked;
+      const onlyUnans = onlyUnansweredFilter.checked;
+
+      return list.filter(item => {
+        if (mode !== "random40" && ch !== "all" && String(item.ch) !== ch) return false;
+        if (kw) {
+          const inStem = item.q.toLowerCase().includes(kw);
+          const inOpts = Object.values(item.options).some(v => v.toLowerCase().includes(kw));
+          const inNum = (`câu ${item.num}`).includes(kw) || (`#${item.gid}`).includes(kw);
+          if (!inStem && !inOpts && !inNum) return false;
+        }
+        const picked = userAnswers[getQId(item)];
+        if (onlyWrong && (!picked || picked === item.ans)) return false;
+        if (onlyUnans && picked) return false;
+        return true;
+      });
+    }
+
+    function updateStats(list) {
+      let answered = 0, correct = 0, wrong = 0;
+      const mode = modeSelect.value;
+      const reveal = mode === "practice" || examSubmitted;
+
+      list.forEach(item => {
+        const picked = userAnswers[getQId(item)];
+        if (picked) {
+          answered++;
+          if (reveal) {
+            if (picked === item.ans) correct++;
+            else wrong++;
+          }
+        }
+      });
+
+      const statsBadges = document.getElementById("statsBadges");
+      statsBadges.innerHTML = `
+        <span class="badge">Hiển thị: ${list.length} câu</span>
+        <span class="badge done">Đã làm: ${answered}/${list.length}</span>
+        ${reveal ? `<span class="badge good">Đúng: ${correct}</span><span class="badge bad">Sai: ${wrong}</span>` : ""}
+      `;
+    }
+
+    function render() {
+      const mode = modeSelect.value;
+      const reveal = mode === "practice" || examSubmitted;
+      submitExamBtn.style.display = (mode === "exam" || mode === "random40") ? "inline-block" : "none";
+      reshuffleBtn.style.display = mode === "random40" ? "inline-block" : "none";
+
+      const filtered = getFilteredQuestions();
+      updateStats(filtered);
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+      container.innerHTML = "";
+      if (pageItems.length === 0) {
+        container.innerHTML = '<div class="empty">Không tìm thấy câu hỏi phù hợp.</div>';
+        paginationBar.innerHTML = "";
+        return;
+      }
+
+      pageItems.forEach(item => {
+        const id = getQId(item);
+        const picked = userAnswers[id];
+        const card = document.createElement("div");
+        card.className = "q-card";
+
+        const header = document.createElement("div");
+        header.className = "q-header";
+        header.innerHTML = `<span>Chương 1 (1930–1945) • Phần ${item.ch} • Câu ${item.num}</span><span>#${item.gid}</span>`;
+        card.appendChild(header);
+
+        const title = document.createElement("div");
+        title.className = "q-title";
+        title.textContent = `Câu ${item.num}: ${item.q}`;
+        card.appendChild(title);
+
+        const optsDiv = document.createElement("div");
+        optsDiv.className = "options";
+
+        ["A", "B", "C", "D"].forEach(k => {
+          const btn = document.createElement("button");
+          btn.className = "opt-btn";
+          if (picked === k && !reveal) btn.classList.add("selected");
+          if (reveal && picked) {
+            if (k === item.ans) btn.classList.add("correct");
+            else if (picked === k) btn.classList.add("wrong");
+          }
+
+          const keySpan = document.createElement("span");
+          keySpan.className = "opt-key";
+          keySpan.textContent = `${k}.`;
+
+          const textSpan = document.createElement("span");
+          textSpan.textContent = item.options[k];
+
+          btn.appendChild(keySpan);
+          btn.appendChild(textSpan);
+          btn.onclick = () => {
+            userAnswers[id] = k;
+            localStorage.setItem(ANSWERS_KEY, JSON.stringify(userAnswers));
+            render();
+          };
+          optsDiv.appendChild(btn);
+        });
+
+        card.appendChild(optsDiv);
+
+        if (reveal && picked) {
+          const fb = document.createElement("div");
+          const isOk = picked === item.ans;
+          fb.className = `feedback ${isOk ? "ok" : "err"}`;
+          fb.textContent = isOk ? "✓ Chính xác!" : `✕ Sai rồi. Đáp án đúng là: ${item.ans}`;
+          card.appendChild(fb);
+        }
+
+        container.appendChild(card);
+      });
+
+      paginationBar.innerHTML = "";
+      if (totalPages > 1) {
+        for (let p = 1; p <= totalPages; p++) {
+          const pBtn = document.createElement("button");
+          pBtn.className = `page-btn ${p === currentPage ? "active" : ""}`;
+          pBtn.textContent = String(p);
+          pBtn.onclick = () => {
+            currentPage = p;
+            render();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          };
+          paginationBar.appendChild(pBtn);
+        }
+      }
+    }
+
+    chapterFilter.onchange = () => {
+      currentPage = 1;
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+    modeSelect.onchange = () => {
+      examSubmitted = false;
+      currentPage = 1;
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+    searchInput.oninput = () => { currentPage = 1; render(); };
+    onlyWrongFilter.onchange = () => { currentPage = 1; render(); };
+    onlyUnansweredFilter.onchange = () => { currentPage = 1; render(); };
+
+    submitExamBtn.onclick = () => {
+      examSubmitted = true;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    reshuffleBtn.onclick = () => {
+      const subsetIds = new Set(randomSubset.map(getQId));
+      subsetIds.forEach(id => delete userAnswers[id]);
+      localStorage.setItem(ANSWERS_KEY, JSON.stringify(userAnswers));
+      generateRandom40();
+      render();
+    };
+    shuffleOptsBtn.onclick = () => {
+      if (!confirm("Đảo thứ tự đáp án A/B/C/D cho các câu hỏi? Tiến độ chọn đáp án hiện tại sẽ được xóa để tránh lệch.")) return;
+      const newOrders = {};
+      BASE_QUIZ_DATA.forEach(item => {
+        const id = getQId(item);
+        const optD = (item.options.D || "").trim();
+        if (/^Cả\s+a\b.*\bb\b.*\bc\b/i.test(optD)) {
+          newOrders[id] = [...shuffleArray(["A", "B", "C"]), "D"];
+        } else if (/^Cả\s+a\s+và\s+b\b/i.test(optD)) {
+          newOrders[id] = [...shuffleArray(["A", "B"]), "C", "D"];
+        } else {
+          newOrders[id] = shuffleArray(["A", "B", "C", "D"]);
+        }
+      });
+      optOrders = newOrders;
+      userAnswers = {};
+      examSubmitted = false;
+      localStorage.setItem(OPTS_KEY, JSON.stringify(optOrders));
+      localStorage.setItem(ANSWERS_KEY, JSON.stringify(userAnswers));
+      rebuildQuizData();
+      if (modeSelect.value === "random40") generateRandom40();
+      render();
+    };
+    resetBtn.onclick = () => {
+      if (confirm("Bạn có chắc muốn xóa toàn bộ đáp án đã chọn và khôi phục thứ tự A/B/C/D gốc?")) {
+        userAnswers = {};
+        optOrders = {};
+        examSubmitted = false;
+        localStorage.removeItem(ANSWERS_KEY);
+        localStorage.removeItem(OPTS_KEY);
+        rebuildQuizData();
+        render();
+      }
+    };
+
+    rebuildQuizData();
+    render();
+  </script>
+</body>
+</html>
