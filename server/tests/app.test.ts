@@ -120,19 +120,19 @@ Câu hỏi thiếu lựa chọn?
   assert.ok(errors.some((e) => e.message.includes('ít nhất 2 phương án')));
 });
 
-test('Sync Service: đồng bộ 100% kho quiz_doc thực tế (5 môn, 5 bộ đề, 1070 câu)', () => {
+test('Sync Service: đồng bộ 100% kho quiz_doc thực tế (5 môn, 7 bộ đề, 1153 câu)', () => {
   const db = createDatabase(':memory:');
   try {
     const first = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
     assert.equal(first.subjectsTotal, 5);
-    assert.equal(first.quizzesProcessed, 5);
-    assert.equal(first.quizzesCreated, 5);
+    assert.equal(first.quizzesProcessed, 7);
+    assert.equal(first.quizzesCreated, 7);
     assert.equal(first.quizzesFailed, 0);
-    assert.equal(first.questionsTotal, 1070);
+    assert.equal(first.questionsTotal, 1153);
 
     // Lần 2 không đổi -> unchanged toàn bộ
     const second = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
-    assert.equal(second.quizzesUnchanged, 5);
+    assert.equal(second.quizzesUnchanged, 7);
     assert.equal(second.quizzesUpdated, 0);
   } finally {
     db.close();
@@ -155,6 +155,12 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     const lsd = subjData.subjects.find((s) => s.slug === 'lich-su-dang');
     assert.ok(lsd);
     assert.equal(lsd.questionCount, 1070);
+
+    const linuxSubj = subjData.subjects.find(
+      (s) => s.slug === 'he-dieu-hanh-win-linux'
+    );
+    assert.ok(linuxSubj);
+    assert.equal(linuxSubj.questionCount, 83);
 
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
