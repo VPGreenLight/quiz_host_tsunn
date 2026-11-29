@@ -18,6 +18,7 @@
       focusedIndex: 1,
     },
     pendingMulti: {}, // { questionId: Set<optionId> }
+    mobilePaletteOpen: false,
     timerInterval: null,
     admin: {
       authenticated: false,
@@ -84,6 +85,7 @@
 
   async function loadHome() {
     clearTimer();
+    state.mobilePaletteOpen = false;
     state.view = 'home';
     const [subjRes, histRes] = await Promise.all([
       api('/api/subjects'),
@@ -97,6 +99,7 @@
 
   async function loadSubject(slug) {
     clearTimer();
+    state.mobilePaletteOpen = false;
     state.view = 'subject';
     state.currentSubjectData = await api(`/api/subjects/${encodeURIComponent(slug)}/quizzes`);
     window.history.replaceState(null, '', `/subjects/${encodeURIComponent(slug)}`);
@@ -110,6 +113,7 @@
     });
     state.currentSession = session;
     state.pendingMulti = {};
+    state.mobilePaletteOpen = false;
     state.sessionFilter = {
       search: '',
       onlyWrong: false,
@@ -127,6 +131,7 @@
 
   async function loadSession(sessionId) {
     clearTimer();
+    state.mobilePaletteOpen = false;
     state.currentSession = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
     state.pendingMulti = {};
     state.view = 'session';
@@ -613,8 +618,8 @@
     root.innerHTML = `
       ${renderToast()}
       <div class="card sticky-session-bar">
-        <div>
-          <div style="font-weight:700;">${escapeHtml(s.subjectName)} — ${escapeHtml(s.quizTitle)}</div>
+        <div style="min-width:0; flex:1 1 260px;">
+          <div class="session-title-clamp" style="font-weight:700;">${escapeHtml(s.subjectName)} — ${escapeHtml(s.quizTitle)}</div>
           <div class="badges" style="margin-top:5px;">
             <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
             <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
@@ -622,7 +627,7 @@
             ${s.wrongCount !== null ? `<span class="badge badge-red">Sai: ${s.wrongCount}</span>` : ''}
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row session-actions">
           ${s.expiresAt && !isSubmitted ? `<span class="timer-box" id="sessionTimerBox">Còn lại: ${formatDuration(remainingMs)}</span>` : ''}
           ${!isSubmitted && !isPractice ? `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>` : ''}
           <button class="btn btn-outline btn-sm" id="backSubjectBtn">Đổi chế độ / Bộ đề</button>
@@ -653,11 +658,18 @@
           ${cardsHtml}
           <div class="pagination">${pagesHtml}</div>
         </div>
-        <aside class="card palette-card">
-          <div style="font-weight:700; margin-bottom:10px;">Danh sách câu hỏi</div>
+        <div class="palette-backdrop ${state.mobilePaletteOpen ? 'open' : ''}" id="paletteBackdrop"></div>
+        <aside class="card palette-card ${state.mobilePaletteOpen ? 'open' : ''}">
+          <div class="palette-header">
+            <div style="font-weight:700;">Danh sách câu hỏi</div>
+            <button class="btn btn-outline btn-sm mobile-only-close" id="closeMobilePaletteBtn">Đóng</button>
+          </div>
           <div class="palette-grid">${paletteHtml}</div>
           <p class="muted" style="margin:10px 0 0; font-size:0.78rem;">Mẹo: Dùng phím 1–4 (hoặc A–D) để chọn nhanh đáp án cho câu đang chọn.</p>
         </aside>
+        <button class="btn btn-primary mobile-palette-fab" id="openMobilePaletteBtn">
+          Câu ${state.sessionFilter.focusedIndex}/${s.totalQuestions} • Bảng câu hỏi
+        </button>
       </div>
     `;
 
@@ -775,9 +787,34 @@
       };
     });
 
+    const openPaletteBtn = document.getElementById('openMobilePaletteBtn');
+    if (openPaletteBtn) {
+      openPaletteBtn.onclick = () => {
+        state.mobilePaletteOpen = true;
+        render();
+      };
+    }
+
+    const closePaletteBtn = document.getElementById('closeMobilePaletteBtn');
+    if (closePaletteBtn) {
+      closePaletteBtn.onclick = () => {
+        state.mobilePaletteOpen = false;
+        render();
+      };
+    }
+
+    const paletteBackdrop = document.getElementById('paletteBackdrop');
+    if (paletteBackdrop) {
+      paletteBackdrop.onclick = () => {
+        state.mobilePaletteOpen = false;
+        render();
+      };
+    }
+
     root.querySelectorAll('[data-jump-index]').forEach((btn) => {
       btn.onclick = () => {
         const targetIdx = Number(btn.getAttribute('data-jump-index'));
+        state.mobilePaletteOpen = false;
         state.sessionFilter.focusedIndex = targetIdx;
         state.sessionFilter.search = '';
         state.sessionFilter.onlyWrong = false;
