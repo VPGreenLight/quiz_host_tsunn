@@ -1,5 +1,8 @@
 interface BufferConstructor {
-  from(data: string | Uint8Array | ArrayLike<number>, encoding?: string): Buffer;
+  from(
+    data: string | Uint8Array | ArrayLike<number> | ArrayBufferLike,
+    encoding?: string
+  ): Buffer;
   concat(list: ReadonlyArray<Uint8Array>): Buffer;
   isBuffer(obj: unknown): obj is Buffer;
 }
