@@ -12,6 +12,7 @@ import type {
   SessionChapterSummary,
   SessionView,
   SessionViewQuestion,
+  WrongReviewScope,
 } from '../types.ts';
 
 function shuffleArray<T>(items: T[]): T[] {
@@ -97,7 +98,8 @@ export function listQuizzesBySubject(
          qz.updated_at AS updatedAt,
          COUNT(DISTINCT CASE WHEN qu.is_active = 1 THEN qu.id END) AS totalQuestions,
          COUNT(DISTINCT CASE WHEN qu.is_active = 1 AND st.attempts > 0 THEN qu.id END) AS attemptedCount,
-         COUNT(DISTINCT CASE WHEN qu.is_active = 1 AND st.last_is_correct = 0 AND st.attempts > 0 THEN qu.id END) AS wrongCount
+         COUNT(DISTINCT CASE WHEN qu.is_active = 1 AND st.last_is_correct = 0 AND st.attempts > 0 THEN qu.id END) AS wrongCount,
+         COUNT(DISTINCT CASE WHEN qu.is_active = 1 AND st.wrong_count > 0 THEN qu.id END) AS everWrongCount
        FROM quizzes qz
        LEFT JOIN questions qu ON qu.quiz_id = qz.id
        LEFT JOIN user_question_stats st ON st.question_id = qu.id AND st.user_id = ?
@@ -115,6 +117,7 @@ export function listQuizzesBySubject(
     totalQuestions: number;
     attemptedCount: number;
     wrongCount: number;
+    everWrongCount: number;
   }>;
 
   const chaptersStmt = db.prepare(
@@ -228,6 +231,7 @@ export interface CreateSessionInput {
   chapterIds?: number[];
   questionIds?: number[];
   mode: QuizMode;
+  wrongScope?: WrongReviewScope;
   fromQuestion?: number;
   toQuestion?: number;
   limit?: number;
@@ -298,19 +302,31 @@ export function createSession(
       quizFilterSql = 'AND q.quiz_id = ?';
       params.push(quizId);
     }
+    let chapterFilterSql = '';
+    if (input.chapterIds && input.chapterIds.length > 0) {
+      const placeholders = input.chapterIds.map(() => '?').join(',');
+      chapterFilterSql = `AND q.chapter_id IN (${placeholders})`;
+      params.push(...input.chapterIds);
+    }
+    const wrongCondition =
+      input.wrongScope === 'all_history'
+        ? 'AND st.wrong_count > 0'
+        : 'AND st.last_is_correct = 0 AND st.attempts > 0';
+
     candidateQuestions = db
       .prepare(
         `SELECT q.id, q.options_json
          FROM user_question_stats st
          JOIN questions q ON q.id = st.question_id
          JOIN quizzes qz ON qz.id = q.quiz_id
+         JOIN chapters c ON c.id = q.chapter_id
          WHERE st.user_id = ?
            AND qz.subject_id = ?
            ${quizFilterSql}
+           ${chapterFilterSql}
            AND q.is_active = 1
-           AND st.last_is_correct = 0
-           AND st.attempts > 0
-         ORDER BY st.wrong_count DESC, q.num ASC`
+           ${wrongCondition}
+         ORDER BY st.wrong_count DESC, c.chapter_index ASC, q.num ASC, q.id ASC`
       )
       .all(...params) as Array<{ id: number; options_json: string }>;
   } else {
@@ -341,7 +357,9 @@ export function createSession(
     throw new HttpError(
       400,
       mode === 'wrong_review'
-        ? 'Bạn chưa có câu hỏi nào làm sai để ôn lại.'
+        ? input.wrongScope === 'all_history'
+          ? 'Bạn chưa có câu hỏi nào từng làm sai trong phạm vi đã chọn để ôn lại.'
+          : 'Hiện chưa có câu hỏi nào đang sai trong phạm vi đã chọn (bạn có thể chọn "Tổng hợp tất cả câu từng sai" hoặc làm thêm câu hỏi trước).'
         : 'Không có câu hỏi phù hợp trong bộ lọc đã chọn.'
     );
   }
@@ -568,7 +586,9 @@ export function getSessionView(
     (session.mode === 'exam' || session.mode === 'random') &&
     session.submitted_at === null;
   const isPracticeLike =
-    session.mode === 'practice' || session.mode === 'wrong_review';
+    session.mode === 'practice' ||
+    session.mode === 'practice_reveal' ||
+    session.mode === 'wrong_review';
 
   const displayLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const chapterSummaryMap = new Map<number, SessionChapterSummary>();
@@ -798,7 +818,11 @@ export function submitAnswer(
     nowIso
   );
 
-  if (session.mode === 'practice' || session.mode === 'wrong_review') {
+  if (
+    session.mode === 'practice' ||
+    session.mode === 'practice_reveal' ||
+    session.mode === 'wrong_review'
+  ) {
     upsertQuestionStat(db, userId, questionId, isCorrect);
     return {
       saved: true,

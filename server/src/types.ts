@@ -1,6 +1,13 @@
 export type QuestionType = 'single' | 'multiple';
 
-export type QuizMode = 'practice' | 'exam' | 'random' | 'wrong_review';
+export type QuizMode =
+  | 'practice'
+  | 'practice_reveal'
+  | 'exam'
+  | 'random'
+  | 'wrong_review';
+
+export type WrongReviewScope = 'current' | 'all_history';
 
 export type UserRole = 'admin' | 'student' | 'guest';
 

@@ -255,7 +255,9 @@ export function updateQuestionInMarkdown(
 
   const optLines = input.options.map((o) => {
     if (correctSet.has(o.id)) {
-      return !o.textMd.includes('**')
+      const needsKeyOnlyBold =
+        o.textMd.includes('**') || o.textMd.includes('![') || o.textMd.includes('$');
+      return !needsKeyOnlyBold
         ? `- **${o.origKey}. ${o.textMd}**`
         : `- **${o.origKey}.** ${o.textMd}`;
     }

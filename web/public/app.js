@@ -23,6 +23,7 @@
       focusedIndex: 1,
     },
     pendingMulti: {}, // { questionId: Set<optionId> }
+    revealedQuestions: new Set(),
     mobilePaletteOpen: false,
     timerInterval: null,
     admin: {
@@ -69,6 +70,33 @@
     scheduleToastClear(message);
   }
 
+  function closeImageLightbox() {
+    const existing = document.getElementById('imgLightbox');
+    if (existing) existing.remove();
+  }
+
+  function openImageLightbox(src, alt) {
+    if (!src) return;
+    closeImageLightbox();
+    const overlay = document.createElement('div');
+    overlay.id = 'imgLightbox';
+    overlay.className = 'img-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = `
+      <div class="img-lightbox-inner">
+        <button type="button" class="img-lightbox-close" aria-label="Đóng ảnh">×</button>
+        <img class="img-lightbox-img" src="${escapeHtml(src)}" alt="${escapeHtml(alt || 'Sơ đồ phóng to')}" />
+      </div>
+    `;
+    overlay.onclick = (e) => {
+      if (e.target === overlay || e.target.closest('.img-lightbox-close')) {
+        closeImageLightbox();
+      }
+    };
+    document.body.appendChild(overlay);
+  }
+
   function clearTimer() {
     if (state.timerInterval) {
       clearInterval(state.timerInterval);
@@ -84,12 +112,47 @@
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
+  function isPracticeMode(mode) {
+    return (
+      mode === 'practice' ||
+      mode === 'practice_reveal' ||
+      mode === 'wrong_review'
+    );
+  }
+
   function formatModeLabel(mode) {
     if (mode === 'practice') return 'Ôn tập';
+    if (mode === 'practice_reveal') return 'Ôn tập (Xem đáp án)';
     if (mode === 'exam') return 'Thi thử';
     if (mode === 'random') return 'Đề ngẫu nhiên';
-    if (mode === 'wrong_review') return 'Ôn câu sai';
+    if (mode === 'wrong_review') return 'Ôn tập câu sai';
     return mode;
+  }
+
+  function getCurrentTheme() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    return attr === 'dark' ? 'dark' : 'light';
+  }
+
+  function applyTheme(theme) {
+    const normalized = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', normalized);
+    try {
+      localStorage.setItem('qh_theme', normalized);
+    } catch {
+      // Ignore storage error
+    }
+    const themeBtn = document.getElementById('navThemeBtn');
+    if (themeBtn) {
+      themeBtn.textContent = normalized === 'dark' ? '☀️' : '🌙';
+      themeBtn.title =
+        normalized === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
+      themeBtn.setAttribute('aria-label', themeBtn.title);
+    }
+  }
+
+  function toggleTheme() {
+    applyTheme(getCurrentTheme() === 'dark' ? 'light' : 'dark');
   }
 
   function formatCheckinDate(isoDate) {
@@ -236,6 +299,7 @@
     });
     state.currentSession = session;
     state.pendingMulti = {};
+    state.revealedQuestions = new Set();
     state.mobilePaletteOpen = false;
     state.sessionFilter = {
       search: '',
@@ -266,6 +330,7 @@
     state.mobilePaletteOpen = false;
     state.currentSession = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
     state.pendingMulti = {};
+    state.revealedQuestions = new Set();
     state.view = 'session';
     startSessionTimer();
     render();
@@ -738,6 +803,15 @@
     if (!data) return;
     const { subject, quizzes } = data;
 
+    const totalQuestionsInSubject = quizzes.reduce(
+      (sum, q) => sum + (q.totalQuestions || 0),
+      0
+    );
+    const totalWrongInSubject = quizzes.reduce(
+      (sum, q) => sum + (q.wrongCount || 0),
+      0
+    );
+
     const quizzesHtml =
       quizzes.length === 0
         ? `
@@ -755,51 +829,121 @@
                 )
                 .join('');
 
+              const wrongOptLabel =
+                qz.wrongCount > 0
+                  ? `Ôn tập các câu sai (${qz.wrongCount} đang sai)`
+                  : qz.everWrongCount > 0
+                    ? `Ôn tập các câu sai (${qz.everWrongCount} từng sai)`
+                    : 'Ôn tập các câu sai (0 câu)';
+
+              const defaultMins = Math.round((qz.timeLimitSec || 2700) / 60);
+              const examCount = Math.min(qz.examQuestionCount || 40, qz.totalQuestions);
+              const progressPct =
+                qz.totalQuestions > 0
+                  ? Math.min(
+                      100,
+                      Math.round(((qz.attemptedCount || 0) / qz.totalQuestions) * 100)
+                    )
+                  : 0;
+
               return `
-                <div class="card" data-quiz-card="${qz.id}">
-                  <div class="quiz-row">
-                    <div>
-                      <h3 style="margin:0 0 6px;">${escapeHtml(qz.title)}</h3>
+                <div class="card quiz-card" data-quiz-card="${qz.id}">
+                  <div class="quiz-card-header">
+                    <div class="quiz-card-info">
+                      <h3 class="quiz-card-title">${escapeHtml(qz.title)}</h3>
                       <div class="badges">
                         <span class="badge badge-blue">${qz.totalQuestions} câu hỏi</span>
                         <span class="badge">${qz.chapters.length} phần/chương</span>
+                        <span class="badge">Đề thi: ${examCount} câu / ${defaultMins} phút</span>
                         ${qz.attemptedCount > 0 ? `<span class="badge badge-green">Đã làm: ${qz.attemptedCount}</span>` : ''}
                         ${qz.wrongCount > 0 ? `<span class="badge badge-red">Đang sai: ${qz.wrongCount}</span>` : ''}
+                        ${qz.everWrongCount > qz.wrongCount ? `<span class="badge badge-amber">Từng sai: ${qz.everWrongCount}</span>` : ''}
+                      </div>
+                    </div>
+                    ${
+                      qz.attemptedCount > 0
+                        ? `
+                          <div class="quiz-progress-box">
+                            <div class="muted" style="font-size:0.78rem; font-weight:600;">Tiến độ ${progressPct}%</div>
+                            <div class="quiz-progress-bar">
+                              <div class="quiz-progress-fill" style="width:${progressPct}%;"></div>
+                            </div>
+                          </div>
+                        `
+                        : ''
+                    }
+                  </div>
+
+                  <div class="quiz-config-panel">
+                    <div class="quiz-config-grid">
+                      <div class="cfg-field">
+                        <label class="cfg-label" for="cfgMode-${qz.id}">Chế độ làm bài</label>
+                        <select id="cfgMode-${qz.id}" class="cfg-mode" data-qid="${qz.id}">
+                          <option value="practice">Ôn tập (Chấm ngay từng câu)</option>
+                          <option value="practice_reveal">Ôn tập (Có nút Hiển thị đáp án)</option>
+                          <option value="wrong_review">${wrongOptLabel}</option>
+                          <option value="exam">Thi thử (Nộp bài mới chấm)</option>
+                          <option value="random">Đề ngẫu nhiên</option>
+                        </select>
+                      </div>
+
+                      <div class="cfg-field">
+                        <label class="cfg-label" for="cfgChapter-${qz.id}">Chương / Phần</label>
+                        <select id="cfgChapter-${qz.id}" class="cfg-chapter" data-qid="${qz.id}">
+                          <option value="all" data-count="${qz.totalQuestions}">Tất cả chương (${qz.totalQuestions} câu)</option>
+                          ${chapterOptions}
+                        </select>
+                      </div>
+
+                      <div class="cfg-field cfg-range-wrap" data-qid="${qz.id}">
+                        <span class="cfg-label">Khoảng câu</span>
+                        <div class="cfg-range-inputs">
+                          <input type="number" class="cfg-from" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="1" aria-label="Từ câu" />
+                          <span class="cfg-range-sep">–</span>
+                          <input type="number" class="cfg-to" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${qz.totalQuestions}" aria-label="Đến câu" />
+                        </div>
+                      </div>
+
+                      <div class="cfg-field cfg-limit-wrap" data-qid="${qz.id}" style="display:none;">
+                        <label class="cfg-label" for="cfgLimit-${qz.id}">Số câu ngẫu nhiên</label>
+                        <input id="cfgLimit-${qz.id}" type="number" class="cfg-limit" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${examCount}" />
+                      </div>
+
+                      <div class="cfg-field cfg-wrong-scope-wrap" data-qid="${qz.id}" style="display:none;">
+                        <label class="cfg-label" for="cfgWrongScope-${qz.id}">Phạm vi câu sai</label>
+                        <select id="cfgWrongScope-${qz.id}" class="cfg-wrong-scope" data-qid="${qz.id}" data-current-wrong="${qz.wrongCount}" data-ever-wrong="${qz.everWrongCount}">
+                          <option value="current">Chỉ câu đang sai (${qz.wrongCount} câu)</option>
+                          <option value="all_history">Tổng hợp tất cả câu từng sai (${qz.everWrongCount} câu)</option>
+                        </select>
+                      </div>
+
+                      <div class="cfg-field">
+                        <label class="cfg-label" for="cfgMins-${qz.id}"><span>Thời gian</span><span class="cfg-label-hint">phút</span></label>
+                        <input id="cfgMins-${qz.id}" type="number" class="cfg-mins" data-qid="${qz.id}" data-default-mins="${defaultMins}" min="0" max="300" value="${defaultMins}" title="Nhập 0 nếu không giới hạn thời gian" />
                       </div>
                     </div>
                   </div>
-                  <div class="quiz-config">
-                    <select class="cfg-mode" data-qid="${qz.id}">
-                      <option value="practice">Ôn tập (Chấm ngay từng câu)</option>
-                      <option value="exam">Thi thử (Nộp bài mới chấm)</option>
-                      <option value="random">Đề ngẫu nhiên</option>
-                      ${qz.wrongCount > 0 ? `<option value="wrong_review">Ôn ${qz.wrongCount} câu sai</option>` : ''}
-                    </select>
-                    <select class="cfg-chapter" data-qid="${qz.id}">
-                      <option value="all" data-count="${qz.totalQuestions}">Tất cả chương (${qz.totalQuestions} câu)</option>
-                      ${chapterOptions}
-                    </select>
-                    <span class="cfg-range-wrap form-row" data-qid="${qz.id}" style="gap:6px;">
-                      <label class="muted">
-                        Từ câu:
-                        <input type="number" class="cfg-from" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="1" style="width:74px;" />
+
+                  <div class="quiz-card-footer">
+                    <div class="cfg-toggles">
+                      <label class="cfg-toggle-chip">
+                        <input type="checkbox" class="cfg-shuffle-q" data-qid="${qz.id}" />
+                        <span>Đảo câu</span>
                       </label>
-                      <label class="muted">
-                        đến:
-                        <input type="number" class="cfg-to" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${qz.totalQuestions}" style="width:74px;" />
+                      <label class="cfg-toggle-chip">
+                        <input type="checkbox" class="cfg-shuffle-o" data-qid="${qz.id}" checked />
+                        <span>Đảo A/B/C/D</span>
                       </label>
-                    </span>
-                    <label class="muted cfg-limit-wrap" data-qid="${qz.id}">
-                      Số câu:
-                      <input type="number" class="cfg-limit" data-qid="${qz.id}" min="1" max="${qz.totalQuestions}" value="${Math.min(qz.examQuestionCount || 40, qz.totalQuestions)}" style="width:76px;" />
-                    </label>
-                    <label class="muted">
-                      Phút:
-                      <input type="number" class="cfg-mins" data-qid="${qz.id}" min="0" max="300" value="${Math.round((qz.timeLimitSec || 2700) / 60)}" style="width:72px;" />
-                    </label>
-                    <label class="muted"><input type="checkbox" class="cfg-shuffle-q" data-qid="${qz.id}" /> Đảo câu</label>
-                    <label class="muted"><input type="checkbox" class="cfg-shuffle-o" data-qid="${qz.id}" checked /> Đảo A/B/C/D</label>
-                    <button class="btn btn-primary btn-sm" data-start-quiz="${qz.id}">Bắt đầu làm bài</button>
+                      <span class="cfg-time-note" data-qid="${qz.id}"></span>
+                    </div>
+                    <div class="quiz-card-actions">
+                      ${
+                        qz.wrongCount > 0
+                          ? `<button class="btn btn-outline btn-sm" data-quick-wrong-quiz="${qz.id}">Ôn ${qz.wrongCount} câu sai</button>`
+                          : ''
+                      }
+                      <button class="btn btn-primary quiz-start-btn" data-start-quiz="${qz.id}">Bắt đầu làm bài →</button>
+                    </div>
                   </div>
                 </div>
               `;
@@ -808,11 +952,25 @@
 
     root.innerHTML = `
       ${renderToast()}
-      <div class="section-header" style="margin-top:0;">
-        <div>
+      <div class="subject-page-header">
+        <div class="subject-page-left">
           <button class="btn btn-outline btn-sm" id="backHomeBtn">← Tất cả môn học</button>
-          <h2 style="margin-top:10px;">${escapeHtml(subject.name)}</h2>
+          <div class="subject-page-heading">
+            <h2 class="subject-page-title">${escapeHtml(subject.name)}</h2>
+            <p class="subject-page-meta">
+              ${quizzes.length} bộ đề • ${totalQuestionsInSubject} câu hỏi${
+                totalWrongInSubject > 0
+                  ? ` • <span class="text-danger">${totalWrongInSubject} câu đang sai</span>`
+                  : ''
+              }
+            </p>
+          </div>
         </div>
+        ${
+          totalWrongInSubject > 0
+            ? `<button class="btn btn-outline btn-sm" id="reviewAllSubjectWrongBtn">Ôn ${totalWrongInSubject} câu sai toàn môn</button>`
+            : ''
+        }
       </div>
       <div class="quiz-list">${quizzesHtml}</div>
     `;
@@ -820,6 +978,40 @@
     document.getElementById('backHomeBtn').onclick = loadHome;
     const goUpBtn = document.getElementById('goUploadFromSubjectBtn');
     if (goUpBtn) goUpBtn.onclick = openAdmin;
+
+    const reviewAllBtn = document.getElementById('reviewAllSubjectWrongBtn');
+    if (reviewAllBtn) {
+      reviewAllBtn.onclick = async () => {
+        try {
+          await startSession({
+            subjectSlug: subject.slug,
+            mode: 'wrong_review',
+            shuffleQuestions: true,
+            shuffleOptions: true,
+          });
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+
+    function updateTimeNote(qid) {
+      const minsInput = root.querySelector(`.cfg-mins[data-qid="${qid}"]`);
+      const noteEl = root.querySelector(`.cfg-time-note[data-qid="${qid}"]`);
+      if (!minsInput || !noteEl) return;
+      const mins = Number(minsInput.value);
+      noteEl.textContent =
+        !Number.isFinite(mins) || mins <= 0
+          ? 'Không giới hạn thời gian'
+          : `Giới hạn ${mins} phút`;
+    }
+
+    root.querySelectorAll('.cfg-mins').forEach((inp) => {
+      const qid = inp.getAttribute('data-qid');
+      const sync = () => updateTimeNote(qid);
+      inp.addEventListener('input', sync);
+      inp.addEventListener('change', sync);
+    });
 
     root.querySelectorAll('.cfg-chapter').forEach((sel) => {
       sel.onchange = () => {
@@ -849,23 +1041,54 @@
         const qid = sel.getAttribute('data-qid');
         const rangeWrap = root.querySelector(`.cfg-range-wrap[data-qid="${qid}"]`);
         const limitWrap = root.querySelector(`.cfg-limit-wrap[data-qid="${qid}"]`);
+        const wrongScopeWrap = root.querySelector(`.cfg-wrong-scope-wrap[data-qid="${qid}"]`);
+        const wrongScopeSel = root.querySelector(`.cfg-wrong-scope[data-qid="${qid}"]`);
         const minsInput = root.querySelector(`.cfg-mins[data-qid="${qid}"]`);
-        if (sel.value === 'practice' || sel.value === 'exam') {
-          if (rangeWrap) rangeWrap.style.display = 'inline-flex';
+        const defaultMins = minsInput.getAttribute('data-default-mins') || '45';
+        if (sel.value === 'practice' || sel.value === 'practice_reveal' || sel.value === 'exam') {
+          if (rangeWrap) rangeWrap.style.display = 'flex';
           if (limitWrap) limitWrap.style.display = 'none';
-          if (sel.value === 'practice') minsInput.value = '0';
-          else if (minsInput.value === '0') minsInput.value = '45';
+          if (wrongScopeWrap) wrongScopeWrap.style.display = 'none';
+          if (sel.value === 'practice' || sel.value === 'practice_reveal') minsInput.value = '0';
+          else if (minsInput.value === '0') minsInput.value = defaultMins;
         } else if (sel.value === 'random') {
           if (rangeWrap) rangeWrap.style.display = 'none';
-          if (limitWrap) limitWrap.style.display = 'inline-block';
-          if (minsInput.value === '0') minsInput.value = '45';
+          if (limitWrap) limitWrap.style.display = 'flex';
+          if (wrongScopeWrap) wrongScopeWrap.style.display = 'none';
+          if (minsInput.value === '0') minsInput.value = defaultMins;
         } else {
           if (rangeWrap) rangeWrap.style.display = 'none';
           if (limitWrap) limitWrap.style.display = 'none';
+          if (wrongScopeWrap) wrongScopeWrap.style.display = 'flex';
+          if (wrongScopeSel) {
+            const curWrong = Number(wrongScopeSel.getAttribute('data-current-wrong') || '0');
+            const everWrong = Number(wrongScopeSel.getAttribute('data-ever-wrong') || '0');
+            if (curWrong === 0 && everWrong > 0) {
+              wrongScopeSel.value = 'all_history';
+            }
+          }
           minsInput.value = '0';
         }
+        updateTimeNote(qid);
       };
       sel.onchange();
+    });
+
+    root.querySelectorAll('[data-quick-wrong-quiz]').forEach((btn) => {
+      btn.onclick = async () => {
+        const qid = Number(btn.getAttribute('data-quick-wrong-quiz'));
+        try {
+          await startSession({
+            quizId: qid,
+            mode: 'wrong_review',
+            wrongScope: 'current',
+            shuffleQuestions: true,
+            shuffleOptions: true,
+          });
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      };
     });
 
     root.querySelectorAll('[data-start-quiz]').forEach((btn) => {
@@ -877,10 +1100,14 @@
         const toVal = Number(root.querySelector(`.cfg-to[data-qid="${qid}"]`).value);
         const limitVal = Number(root.querySelector(`.cfg-limit[data-qid="${qid}"]`).value);
         const minsVal = Number(root.querySelector(`.cfg-mins[data-qid="${qid}"]`).value);
+        const wrongScopeEl = root.querySelector(`.cfg-wrong-scope[data-qid="${qid}"]`);
+        const wrongScopeVal = wrongScopeEl ? wrongScopeEl.value : 'current';
         const shuffleQuestions = root.querySelector(`.cfg-shuffle-q[data-qid="${qid}"]`).checked;
         const shuffleOptions = root.querySelector(`.cfg-shuffle-o[data-qid="${qid}"]`).checked;
 
-        if ((mode === 'practice' || mode === 'exam') && fromVal > toVal) {
+        const isRangeMode =
+          mode === 'practice' || mode === 'practice_reveal' || mode === 'exam';
+        if (isRangeMode && fromVal > toVal) {
           showToast('error', 'Khoảng câu không hợp lệ: "Từ câu" phải nhỏ hơn hoặc bằng "đến".');
           return;
         }
@@ -889,9 +1116,10 @@
           await startSession({
             quizId: qid,
             mode,
+            wrongScope: mode === 'wrong_review' ? wrongScopeVal : undefined,
             chapterIds: chVal === 'all' ? [] : [Number(chVal)],
-            fromQuestion: mode === 'practice' || mode === 'exam' ? fromVal : undefined,
-            toQuestion: mode === 'practice' || mode === 'exam' ? toVal : undefined,
+            fromQuestion: isRangeMode ? fromVal : undefined,
+            toQuestion: isRangeMode ? toVal : undefined,
             limit: mode === 'random' ? limitVal : undefined,
             shuffleQuestions,
             shuffleOptions,
@@ -943,19 +1171,39 @@
     `;
   }
 
+  function syncRevealAllBtn(s) {
+    const btn = document.getElementById('toggleRevealAllBtn');
+    if (!btn || !s) return;
+    const unpicked = s.questions.filter((q) => q.pickedOptionIds.length === 0);
+    const allRevealed =
+      unpicked.length > 0 &&
+      unpicked.every((q) => state.revealedQuestions.has(q.questionId));
+    btn.textContent = allRevealed ? '🙈 Ẩn tất cả đáp án' : '👁 Hiện tất cả đáp án';
+  }
+
   function renderQuestionCardInner(q, s) {
-    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isPractice = isPracticeMode(s.mode);
+    const isRevealMode = s.mode === 'practice_reveal';
     const isSubmitted = Boolean(s.submittedAt);
-    const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
+    const isManuallyRevealed =
+      isRevealMode && state.revealedQuestions.has(q.questionId);
+    const reveal =
+      isSubmitted || (isPractice && q.pickedOptionIds.length > 0) || isManuallyRevealed;
     const pendingSet = state.pendingMulti[q.questionId];
     const activePicked = pendingSet ? Array.from(pendingSet) : q.pickedOptionIds;
+
+    const hasImageOptions = q.options.some((o) =>
+      /!\[[^\]]*\]\([^)]+\)/.test(o.textMd)
+    );
 
     const optsHtml = q.options
       .map((opt) => {
         const isPicked = activePicked.includes(opt.optionId);
         const isCorrectOpt =
           reveal && q.correctOptionIds && q.correctOptionIds.includes(opt.optionId);
+        const imgMatch = opt.textMd.match(/!\[[^\]]*\]\(([^)\s]+)\)/);
         let cls = 'opt-btn';
+        if (imgMatch) cls += ' has-img';
         if (reveal) {
           if (isCorrectOpt) cls += ' correct';
           else if (isPicked) cls += ' wrong';
@@ -974,30 +1222,45 @@
           >
             <span class="opt-key">${escapeHtml(opt.displayKey)}.</span>
             <span class="opt-content">${renderMarkdown(opt.textMd)}</span>
+            ${
+              imgMatch
+                ? `<span class="img-zoom-btn" role="button" tabindex="0" data-zoom-src="${escapeHtml(imgMatch[1])}" title="Phóng to sơ đồ">🔍</span>`
+                : ''
+            }
           </button>
         `;
       })
       .join('');
 
     let feedbackHtml = '';
-    if (reveal && (q.pickedOptionIds.length > 0 || isSubmitted)) {
-      const ok = q.isCorrect === true;
+    if (reveal) {
       const correctDisplayKeys = q.options
         .filter((o) => q.correctOptionIds && q.correctOptionIds.includes(o.optionId))
         .map((o) => o.displayKey)
         .join(', ');
-      feedbackHtml = `
-        <div class="feedback ${ok ? 'ok' : 'err'}">
-          <div><strong>${
-            ok
-              ? '✓ Chính xác!'
-              : q.pickedOptionIds.length === 0
-                ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
-                : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
-          }</strong></div>
-          ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
-        </div>
-      `;
+
+      if (q.pickedOptionIds.length > 0 || isSubmitted) {
+        const ok = q.isCorrect === true;
+        feedbackHtml = `
+          <div class="feedback ${ok ? 'ok' : 'err'}">
+            <div><strong>${
+              ok
+                ? '✓ Chính xác!'
+                : q.pickedOptionIds.length === 0
+                  ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
+                  : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
+            }</strong></div>
+            ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
+          </div>
+        `;
+      } else if (isManuallyRevealed) {
+        feedbackHtml = `
+          <div class="feedback info">
+            <div><strong>👁 Đáp án đúng: ${escapeHtml(correctDisplayKeys)}</strong></div>
+            ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
+          </div>
+        `;
+      }
     }
 
     return `
@@ -1006,10 +1269,15 @@
         <span>Câu ${q.index}/${s.totalQuestions}${q.questionType === 'multiple' ? ' • Chọn nhiều đáp án' : ''}</span>
       </div>
       <div class="q-stem">${renderMarkdown(q.stemMd)}</div>
-      <div class="options">${optsHtml}</div>
+      <div class="options${hasImageOptions ? ' options-grid' : ''}">${optsHtml}</div>
       ${
         q.questionType === 'multiple' && !isSubmitted
           ? `<div style="margin-top:10px;"><button class="btn btn-primary btn-sm" data-confirm-multi="${q.questionId}">Xác nhận câu này</button></div>`
+          : ''
+      }
+      ${
+        isRevealMode && !isSubmitted && q.pickedOptionIds.length === 0
+          ? `<div class="q-reveal-row"><button type="button" class="btn btn-outline btn-sm" data-toggle-reveal="${q.questionId}">${isManuallyRevealed ? '🙈 Ẩn đáp án' : '👁 Hiển thị đáp án'}</button></div>`
           : ''
       }
       ${feedbackHtml}
@@ -1017,6 +1285,25 @@
   }
 
   function bindCardInteractions(containerEl, s) {
+    containerEl.querySelectorAll('.img-zoom-btn').forEach((zoomEl) => {
+      const triggerZoom = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        openImageLightbox(zoomEl.getAttribute('data-zoom-src'), 'Sơ đồ phương án');
+      };
+      zoomEl.onclick = triggerZoom;
+      zoomEl.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') triggerZoom(e);
+      };
+    });
+
+    containerEl.querySelectorAll('.q-stem .md-img').forEach((img) => {
+      img.onclick = (e) => {
+        e.stopPropagation();
+        openImageLightbox(img.getAttribute('src'), img.getAttribute('alt') || 'Sơ đồ đề bài');
+      };
+    });
+
     containerEl.querySelectorAll('.opt-btn').forEach((btn) => {
       btn.onclick = async () => {
         const qId = Number(btn.getAttribute('data-q-id'));
@@ -1055,6 +1342,22 @@
         await handleAnswerSubmit(qId, Array.from(set));
       };
     });
+
+    containerEl.querySelectorAll('[data-toggle-reveal]').forEach((btn) => {
+      btn.onclick = () => {
+        const qId = Number(btn.getAttribute('data-toggle-reveal'));
+        if (state.revealedQuestions.has(qId)) {
+          state.revealedQuestions.delete(qId);
+        } else {
+          state.revealedQuestions.add(qId);
+        }
+        const existingQ = s.questions.find((x) => x.questionId === qId);
+        if (existingQ) {
+          updateSingleQuestionDom(existingQ, s);
+        }
+        syncRevealAllBtn(s);
+      };
+    });
   }
 
   function updateSingleQuestionDom(q, s) {
@@ -1064,7 +1367,7 @@
       bindCardInteractions(cardEl, s);
     }
 
-    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isPractice = isPracticeMode(s.mode);
     const isSubmitted = Boolean(s.submittedAt);
     const reveal = isSubmitted || (isPractice && q.pickedOptionIds.length > 0);
 
@@ -1103,7 +1406,8 @@
     const s = state.currentSession;
     if (!s) return;
 
-    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isPractice = isPracticeMode(s.mode);
+    const isRevealMode = s.mode === 'practice_reveal';
     const isSubmitted = Boolean(s.submittedAt);
     const filtered = getFilteredSessionQuestions(s);
     const totalPages = Math.max(1, Math.ceil(filtered.length / state.sessionFilter.pageSize));
@@ -1116,7 +1420,7 @@
 
     const summaryBanner = isSubmitted
       ? `
-        <div class="card" style="margin-bottom:16px; border-color:#93c5fd; background:#f8fafc;">
+        <div class="card result-summary-card">
           <div class="quiz-row" style="align-items:center;">
             <div>
               <h3 style="margin:0 0 6px;">Kết quả bài làm: <span style="color:var(--primary);">${s.score} / 10 điểm</span></h3>
@@ -1238,6 +1542,11 @@
           </select>
           <label class="muted"><input type="checkbox" id="filterUnanswered" ${state.sessionFilter.onlyUnanswered ? 'checked' : ''} /> Chưa làm</label>
           <label class="muted"><input type="checkbox" id="filterWrong" ${state.sessionFilter.onlyWrong ? 'checked' : ''} /> Chỉ hiện câu sai</label>
+          ${
+            isRevealMode && !isSubmitted
+              ? `<button type="button" class="btn btn-outline btn-sm" id="toggleRevealAllBtn">👁 Hiện tất cả đáp án</button>`
+              : ''
+          }
         </div>
       </div>
 
@@ -1274,6 +1583,7 @@
             method: 'POST',
           });
           state.pendingMulti = {};
+          state.revealedQuestions = new Set();
           state.sessionFilter.focusedIndex = 1;
           state.sessionFilter.page = 1;
           state.sessionFilter.onlyWrong = false;
@@ -1361,6 +1671,25 @@
       render();
     };
 
+    const toggleRevealAllBtn = document.getElementById('toggleRevealAllBtn');
+    if (toggleRevealAllBtn) {
+      syncRevealAllBtn(s);
+      toggleRevealAllBtn.onclick = () => {
+        const unpicked = s.questions.filter((q) => q.pickedOptionIds.length === 0);
+        const allRevealed =
+          unpicked.length > 0 &&
+          unpicked.every((q) => state.revealedQuestions.has(q.questionId));
+        if (allRevealed) {
+          state.revealedQuestions.clear();
+        } else {
+          for (const q of unpicked) {
+            state.revealedQuestions.add(q.questionId);
+          }
+        }
+        render();
+      };
+    }
+
     bindCardInteractions(root, s);
 
     root.querySelectorAll('[data-page]').forEach((btn) => {
@@ -1420,7 +1749,7 @@
     if (!s || s.submittedAt) return;
 
     const q = s.questions.find((x) => x.questionId === questionId);
-    const isPractice = s.mode === 'practice' || s.mode === 'wrong_review';
+    const isPractice = isPracticeMode(s.mode);
 
     // Optimistic immediate UI update (0ms green/red highlight without full-page re-render)
     if (q) {
@@ -1513,7 +1842,7 @@
       const p = state.admin.preview;
       const previewHtml = p
         ? `
-          <div class="card" style="margin-top:16px; background:#f8fafc;">
+          <div class="card card-subtle" style="margin-top:16px;">
             <h3 style="margin-top:0;">Kết quả kiểm tra (Preview): ${escapeHtml(p.title)}</h3>
             <div class="badges" style="margin-bottom:10px;">
               <span class="badge badge-blue">${p.totalQuestions} câu hỏi</span>
@@ -1638,7 +1967,7 @@
               .slice(0, 40)
               .map(
                 (q) => `
-                <div class="card" style="padding:12px; background:#f8fafc;">
+                <div class="card card-subtle" style="padding:12px;">
                   <div class="quiz-row">
                     <div style="flex:1;">
                       <div class="muted">Câu ${q.num} • ${escapeHtml(q.chapterTitle)}</div>
@@ -1927,6 +2256,13 @@
 
   // Keyboard shortcuts during quiz session
   document.addEventListener('keydown', (e) => {
+    const lightbox = document.getElementById('imgLightbox');
+    if (e.key === 'Escape' && lightbox) {
+      closeImageLightbox();
+      return;
+    }
+    if (lightbox) return;
+
     if (state.view !== 'session' || !state.currentSession || state.currentSession.submittedAt) {
       return;
     }
@@ -1959,6 +2295,11 @@
   document.getElementById('navCheckinBtn').onclick = openCheckins;
   document.getElementById('navHomeBtn').onclick = loadHome;
   document.getElementById('navAdminBtn').onclick = openAdmin;
+  const navThemeBtn = document.getElementById('navThemeBtn');
+  if (navThemeBtn) {
+    navThemeBtn.onclick = toggleTheme;
+  }
+  applyTheme(getCurrentTheme());
 
   // Initial route hydration
   (async function bootstrap() {

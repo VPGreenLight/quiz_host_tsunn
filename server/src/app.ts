@@ -40,7 +40,12 @@ import {
   syncQuizDocDirectory,
   upsertParsedQuiz,
 } from './services/syncService.ts';
-import type { CheckinStatus, QuizMode, QuizOption } from './types.ts';
+import type {
+  CheckinStatus,
+  QuizMode,
+  QuizOption,
+  WrongReviewScope,
+} from './types.ts';
 import { toSlug } from './utils/slug.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,6 +59,10 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
 };
 
@@ -99,13 +108,29 @@ function serveStaticFile(
   reqPath: string,
   res: http.ServerResponse
 ): void {
+  const resolvedPublicDir = path.resolve(publicDir);
   const cleanPath = reqPath === '/' ? '/index.html' : reqPath;
-  const safePath = path.normalize(cleanPath).replace(/^(\.\.[/\\])+/, '');
-  let targetFile = path.join(publicDir, safePath);
+  const relPath = cleanPath.replace(/^[/\\]+/, '');
+  let targetFile = path.resolve(resolvedPublicDir, relPath);
+  const isInsidePublic =
+    targetFile === resolvedPublicDir ||
+    targetFile.startsWith(resolvedPublicDir + path.sep);
+  const isAssetRequest =
+    cleanPath.startsWith('/quiz-assets/') ||
+    /\.(png|jpe?g|gif|webp|svg|ico|css|js|map)$/i.test(cleanPath);
 
-  if (!targetFile.startsWith(publicDir) || !fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+  if (
+    !isInsidePublic ||
+    !fs.existsSync(targetFile) ||
+    fs.statSync(targetFile).isDirectory()
+  ) {
+    if (isAssetRequest) {
+      res.statusCode = 404;
+      res.end('Not Found');
+      return;
+    }
     // SPA fallback to index.html for client-side routes
-    targetFile = path.join(publicDir, 'index.html');
+    targetFile = path.join(resolvedPublicDir, 'index.html');
   }
 
   if (!fs.existsSync(targetFile)) {
@@ -120,6 +145,9 @@ function serveStaticFile(
     'Content-Type',
     MIME_TYPES[ext] || 'application/octet-stream'
   );
+  if (cleanPath.startsWith('/quiz-assets/')) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+  }
   fs.createReadStream(targetFile).pipe(res);
 }
 
@@ -650,6 +678,7 @@ export function createAppServer(options: AppServerOptions): http.Server {
           chapterIds?: number[];
           questionIds?: number[];
           mode?: QuizMode;
+          wrongScope?: WrongReviewScope;
           fromQuestion?: number;
           toQuestion?: number;
           limit?: number;
@@ -660,6 +689,7 @@ export function createAppServer(options: AppServerOptions): http.Server {
 
         const validModes: QuizMode[] = [
           'practice',
+          'practice_reveal',
           'exam',
           'random',
           'wrong_review',
@@ -667,6 +697,8 @@ export function createAppServer(options: AppServerOptions): http.Server {
         const mode: QuizMode = validModes.includes(body.mode as QuizMode)
           ? (body.mode as QuizMode)
           : 'practice';
+        const wrongScope: WrongReviewScope =
+          body.wrongScope === 'all_history' ? 'all_history' : 'current';
 
         const session = createSession(db, user.id, {
           quizId: body.quizId,
@@ -674,6 +706,7 @@ export function createAppServer(options: AppServerOptions): http.Server {
           chapterIds: body.chapterIds,
           questionIds: body.questionIds,
           mode,
+          wrongScope,
           fromQuestion: body.fromQuestion,
           toQuestion: body.toQuestion,
           limit: body.limit,
