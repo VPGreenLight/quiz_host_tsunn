@@ -252,12 +252,12 @@ Chủ trương thúc đẩy bình thường hóa quan hệ Việt - Trung, quan 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào rất khó đẩy lùi và vẫn còn kéo dài đến nay?
 
-- A. Không tạo được động lực phát triển
+- **A. Không tạo được động lực phát triển**
 - B. Không thúc đẩy sản xuất
-- **C. Làm giảm năng suất, chất lượng, hiệu quả**
+- C. Làm giảm năng suất, chất lượng, hiệu quả
 - D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **C.** Làm giảm năng suất, chất lượng, hiệu quả
+> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
 
 ### Câu 24
 
@@ -307,12 +307,12 @@ Chủ trương chủ động và tích cực hội nhập kinh tế quốc tế 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào rất khó đẩy lùi và vẫn còn kéo dài đến nay?
 
-- A. Không tạo được động lực phát triển
+- **A. Không tạo được động lực phát triển**
 - B. Không thúc đẩy sản xuất
-- **C. Làm giảm năng suất, chất lượng, hiệu quả**
+- C. Làm giảm năng suất, chất lượng, hiệu quả
 - D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **C.** Làm giảm năng suất, chất lượng, hiệu quả
+> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
 
 ### Câu 29
 
@@ -351,12 +351,12 @@ Trong các quan điểm xây dựng hệ thống chính trị trong thời kỳ 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào lớn nhất?
 
-- **A. Không tạo được động lực phát triển**
+- A. Không tạo được động lực phát triển
 - B. Không thúc đẩy sản xuất
-- C. Làm giảm năng suất, chất lượng, hiệu quả
+- **C. Làm giảm năng suất, chất lượng, hiệu quả**
 - D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
+> **Đáp án đúng:** **C.** Làm giảm năng suất, chất lượng, hiệu quả
 
 ### Câu 33
 
@@ -1473,12 +1473,12 @@ Chủ trương chủ động và tích cực hội nhập kinh tế quốc tế 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào rất khó đẩy lùi và vẫn còn kéo dài đến nay?
 
-- A. Không tạo được động lực phát triển
+- **A. Không tạo được động lực phát triển**
 - B. Không thúc đẩy sản xuất
 - C. Làm giảm năng suất, chất lượng, hiệu quả
-- **D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội**
+- D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **D.** Sinh ra nhiều hiện tượng tiêu cực trong xã hội
+> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
 
 ### Câu 135
 
@@ -1517,12 +1517,12 @@ Trong các quan điểm xây dựng hệ thống chính trị trong thời kỳ 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào lớn nhất?
 
-- **A. Không tạo được động lực phát triển**
+- A. Không tạo được động lực phát triển
 - B. Không thúc đẩy sản xuất
-- C. Làm giảm năng suất, chất lượng, hiệu quả
+- **C. Làm giảm năng suất, chất lượng, hiệu quả**
 - D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
+> **Đáp án đúng:** **C.** Làm giảm năng suất, chất lượng, hiệu quả
 
 ### Câu 139
 
