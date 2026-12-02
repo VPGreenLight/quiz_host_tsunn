@@ -825,3 +825,62 @@ th {
     justify-content: center;
   }
 }
+
+/* Morning 6:00 AM Check-in */
+.checkin-hero {
+  margin-bottom: 20px;
+  border-color: #bfdbfe;
+  background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 60%, #fefce8 100%);
+}
+
+.checkin-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.checkin-hero-main {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.checkin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(92px, 1fr));
+  gap: 10px;
+}
+
+.checkin-stat {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  text-align: center;
+}
+
+.checkin-stat-val {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkin-stat-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.checkin-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .checkin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}

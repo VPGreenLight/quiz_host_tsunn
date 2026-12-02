@@ -31,12 +31,13 @@ import {
   submitAnswer,
   submitSession,
 } from './services/sessionService.ts';
+import { getMorningCheckinSummary } from './services/checkinService.ts';
 import {
   ensureSubject,
   syncQuizDocDirectory,
   upsertParsedQuiz,
 } from './services/syncService.ts';
-import type { QuizMode, QuizOption } from './types.ts';
+import type { CheckinStatus, QuizMode, QuizOption } from './types.ts';
 import { toSlug } from './utils/slug.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -608,6 +609,28 @@ export function createAppServer(options: AppServerOptions): http.Server {
       if (method === 'DELETE' && pathname === '/api/history') {
         const resetStats = urlObj.searchParams.get('resetStats') === 'true';
         sendJson(res, 200, clearUserHistory(db, user.id, resetStats));
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/checkins') {
+        const limitParam = Number(urlObj.searchParams.get('limit') || 30);
+        const limit = Math.max(
+          1,
+          Math.min(100, Number.isFinite(limitParam) ? limitParam : 30)
+        );
+        const firstOnly = urlObj.searchParams.get('firstOnly') === 'true';
+        const rawStatus = urlObj.searchParams.get('status');
+        const status: CheckinStatus | undefined =
+          rawStatus === 'before' ||
+          rawStatus === 'on_time' ||
+          rawStatus === 'after'
+            ? rawStatus
+            : undefined;
+        sendJson(
+          res,
+          200,
+          getMorningCheckinSummary(db, user.id, { limit, firstOnly, status })
+        );
         return;
       }
 

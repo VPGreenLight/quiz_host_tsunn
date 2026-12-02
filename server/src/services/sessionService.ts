@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import {
+  deleteUserCheckins,
+  evaluateMorningCheckin,
+  getSessionCheckinFlag,
+  recordSessionCheckin,
+} from './checkinService.ts';
 import type {
   QuizMode,
   QuizOption,
@@ -175,7 +181,7 @@ export function listWrongQuestionsBySubject(
 }
 
 export function listRecentSessions(db: DatabaseSync, userId: number, limit = 15) {
-  return db
+  const rows = db
     .prepare(
       `SELECT
          qs.id,
@@ -196,7 +202,24 @@ export function listRecentSessions(db: DatabaseSync, userId: number, limit = 15)
        ORDER BY qs.started_at DESC
        LIMIT ?`
     )
-    .all(userId, limit);
+    .all(userId, limit) as Array<{
+    id: string;
+    mode: QuizMode;
+    startedAt: string;
+    expiresAt: string | null;
+    submittedAt: string | null;
+    score: number | null;
+    totalQuestions: number;
+    subjectSlug: string;
+    subjectName: string;
+    quizTitle: string;
+    answeredCount: number;
+  }>;
+
+  return rows.map((row) => ({
+    ...row,
+    checkin: evaluateMorningCheckin(row.startedAt),
+  }));
 }
 
 export interface CreateSessionInput {
@@ -211,6 +234,7 @@ export interface CreateSessionInput {
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
   timeLimitSec?: number | null;
+  startedAt?: Date;
 }
 
 export function createSession(
@@ -361,7 +385,7 @@ export function createSession(
   }
 
   const sessionId = crypto.randomUUID();
-  const now = new Date();
+  const now = input.startedAt ?? new Date();
   const startedAt = now.toISOString();
 
   let expiresAt: string | null = null;
@@ -395,6 +419,15 @@ export function createSession(
     expiresAt,
     questionOrder.length
   );
+
+  recordSessionCheckin(db, {
+    userId,
+    sessionId,
+    subjectId,
+    quizId,
+    mode,
+    startedAt: now,
+  });
 
   return getSessionView(db, sessionId, userId);
 }
@@ -626,6 +659,11 @@ export function getSessionView(
     session.expires_at && Date.now() > Date.parse(session.expires_at)
   );
   const showTotals = session.submitted_at !== null || isPracticeLike;
+  const checkin = evaluateMorningCheckin(session.started_at);
+  const isFirstOfDay = getSessionCheckinFlag(db, session.id);
+  if (isFirstOfDay !== undefined) {
+    checkin.isFirstOfDay = isFirstOfDay;
+  }
 
   return {
     id: session.id,
@@ -645,6 +683,7 @@ export function getSessionView(
     wrongCount: showTotals ? wrongCount : null,
     score: session.score,
     isExpired,
+    checkin,
     chapters: Array.from(chapterSummaryMap.values()),
     questions: viewQuestions,
   };
@@ -968,6 +1007,7 @@ export function clearUserHistory(
       db.prepare('DELETE FROM user_question_stats WHERE user_id = ?').run(
         userId
       );
+      deleteUserCheckins(db, userId);
     }
     db.exec('COMMIT');
     return {

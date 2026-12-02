@@ -132,11 +132,27 @@ export function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (user_id, question_id)
     );
 
+    CREATE TABLE IF NOT EXISTS morning_checkins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      session_id TEXT REFERENCES quiz_sessions(id) ON DELETE SET NULL,
+      subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+      quiz_id INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+      mode TEXT NOT NULL DEFAULT 'practice',
+      checkin_date TEXT NOT NULL,
+      checked_in_at TEXT NOT NULL,
+      local_time TEXT NOT NULL,
+      status TEXT NOT NULL,
+      delta_seconds INTEGER NOT NULL,
+      is_first_of_day INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE INDEX IF NOT EXISTS idx_quizzes_subject ON quizzes(subject_id);
     CREATE INDEX IF NOT EXISTS idx_questions_quiz_active ON questions(quiz_id, is_active);
     CREATE INDEX IF NOT EXISTS idx_questions_chapter ON questions(chapter_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON quiz_sessions(user_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_stats_user_wrong ON user_question_stats(user_id, last_is_correct, wrong_count);
+    CREATE INDEX IF NOT EXISTS idx_checkins_user_date ON morning_checkins(user_id, checkin_date DESC, checked_in_at DESC);
   `);
 }
 

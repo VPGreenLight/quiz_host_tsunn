@@ -6,6 +6,11 @@ import test from 'node:test';
 import { createAppServer } from '../src/app.ts';
 import { createDatabase, DEFAULT_QUIZ_DOC_DIR } from '../src/db/connection.ts';
 import { parseQuizMarkdown } from '../src/parser/markdownParser.ts';
+import {
+  evaluateMorningCheckin,
+  getMorningCheckinSummary,
+} from '../src/services/checkinService.ts';
+import { createSession } from '../src/services/sessionService.ts';
 import { syncQuizDocDirectory } from '../src/services/syncService.ts';
 
 async function startTestContext() {
@@ -120,19 +125,19 @@ Câu hỏi thiếu lựa chọn?
   assert.ok(errors.some((e) => e.message.includes('ít nhất 2 phương án')));
 });
 
-test('Sync Service: đồng bộ 100% kho quiz_doc thực tế (5 môn, 10 bộ đề, 1511 câu)', () => {
+test('Sync Service: đồng bộ 100% kho quiz_doc thực tế (5 môn, 11 bộ đề, 1556 câu)', () => {
   const db = createDatabase(':memory:');
   try {
     const first = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
     assert.equal(first.subjectsTotal, 5);
-    assert.equal(first.quizzesProcessed, 10);
-    assert.equal(first.quizzesCreated, 10);
+    assert.equal(first.quizzesProcessed, 11);
+    assert.equal(first.quizzesCreated, 11);
     assert.equal(first.quizzesFailed, 0);
-    assert.equal(first.questionsTotal, 1511);
+    assert.equal(first.questionsTotal, 1556);
 
     // Lần 2 không đổi -> unchanged toàn bộ
     const second = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
-    assert.equal(second.quizzesUnchanged, 10);
+    assert.equal(second.quizzesUnchanged, 11);
     assert.equal(second.quizzesUpdated, 0);
   } finally {
     db.close();
@@ -160,7 +165,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
       (s) => s.slug === 'he-dieu-hanh-win-linux'
     );
     assert.ok(linuxSubj);
-    assert.equal(linuxSubj.questionCount, 441);
+    assert.equal(linuxSubj.questionCount, 486);
 
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
@@ -646,6 +651,262 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
       })
     ).json()) as { sessions: Array<{ id: string }> };
     assert.equal(histFinal.sessions.length, 0);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Morning Check-in 6h sáng: phân loại chính xác Trước / Đúng lúc / Sau 6h sáng theo giờ VN', () => {
+  const beforeEarly = evaluateMorningCheckin('2026-12-01T05:30:00+07:00');
+  assert.equal(beforeEarly.status, 'before');
+  assert.equal(beforeEarly.checkinDate, '2026-12-01');
+  assert.equal(beforeEarly.localTime, '05:30:00');
+  assert.equal(beforeEarly.deltaSeconds, -1800);
+  assert.equal(beforeEarly.statusLabel, 'Trước 6h sáng');
+  assert.equal(beforeEarly.deltaLabel, 'Sớm 30 phút');
+
+  const beforeBoundary = evaluateMorningCheckin('2026-12-01T05:59:59+07:00');
+  assert.equal(beforeBoundary.status, 'before');
+  assert.equal(beforeBoundary.deltaSeconds, -1);
+  assert.equal(beforeBoundary.deltaLabel, 'Sớm 1 giây');
+
+  const exactSix = evaluateMorningCheckin('2026-12-01T06:00:00+07:00');
+  assert.equal(exactSix.status, 'on_time');
+  assert.equal(exactSix.deltaSeconds, 0);
+  assert.equal(exactSix.statusLabel, 'Đúng lúc 6h sáng');
+  assert.equal(exactSix.deltaLabel, 'Chuẩn 06:00');
+
+  const onTimeEnd = evaluateMorningCheckin('2026-12-01T06:05:00+07:00');
+  assert.equal(onTimeEnd.status, 'on_time');
+  assert.equal(onTimeEnd.deltaSeconds, 300);
+  assert.equal(onTimeEnd.deltaLabel, 'Đúng khung 06:00–06:05');
+
+  const justAfter = evaluateMorningCheckin('2026-12-01T06:05:01+07:00');
+  assert.equal(justAfter.status, 'after');
+  assert.equal(justAfter.deltaSeconds, 301);
+  assert.equal(justAfter.statusLabel, 'Sau 6h sáng');
+  assert.equal(justAfter.deltaLabel, 'Sau 6h sáng 5 phút');
+
+  const lateMorning = evaluateMorningCheckin('2026-12-01T08:15:00+07:00');
+  assert.equal(lateMorning.status, 'after');
+  assert.equal(lateMorning.deltaSeconds, 8100);
+  assert.equal(lateMorning.deltaLabel, 'Sau 6h sáng 2 giờ 15 phút');
+});
+
+test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy sớm (streak) và bộ lọc', () => {
+  const db = createDatabase(':memory:');
+  try {
+    syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
+    const insUser = db
+      .prepare('INSERT INTO users (role, guest_token) VALUES (?, ?)')
+      .run('guest', 'checkin-streak-tester');
+    const userId = Number(insUser.lastInsertRowid);
+
+    const quizRow = db.prepare('SELECT id FROM quizzes LIMIT 1').get() as {
+      id: number;
+    };
+
+    // Ngày 28/11: Sau 6h -> chưa đạt chuỗi
+    createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 2,
+      startedAt: new Date('2026-11-28T07:10:00+07:00'),
+    });
+    // Ngày 29/11: Trước 6h -> streak 1
+    createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 2,
+      startedAt: new Date('2026-11-29T05:45:00+07:00'),
+    });
+    // Ngày 30/11: Đúng lúc 6h -> streak 2
+    createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 2,
+      startedAt: new Date('2026-11-30T06:03:00+07:00'),
+    });
+    // Ngày 01/12 lượt 1: Trước 6h -> streak 3 (giữ thành tích trong ngày)
+    const firstDec = createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 2,
+      startedAt: new Date('2026-12-01T05:50:00+07:00'),
+    });
+    assert.equal(firstDec.checkin.isFirstOfDay, true);
+    assert.equal(firstDec.checkin.status, 'before');
+
+    // Ngày 01/12 lượt 2 (chiều): Sau 6h -> isFirstOfDay = false, không làm mất thành tích sáng 01/12
+    const secondDec = createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'exam',
+      limit: 2,
+      startedAt: new Date('2026-12-01T14:20:00+07:00'),
+    });
+    assert.equal(secondDec.checkin.isFirstOfDay, false);
+    assert.equal(secondDec.checkin.status, 'after');
+
+    const summaryDec1 = getMorningCheckinSummary(db, userId, {
+      now: new Date('2026-12-01T15:00:00+07:00'),
+    });
+    assert.equal(summaryDec1.todayDate, '2026-12-01');
+    assert.equal(summaryDec1.todayCheckin?.status, 'before');
+    assert.equal(summaryDec1.streak.current, 3);
+    assert.equal(summaryDec1.streak.best, 3);
+    assert.deepEqual(summaryDec1.stats, {
+      totalDays: 4,
+      beforeDays: 2,
+      onTimeDays: 1,
+      afterDays: 1,
+      totalLogs: 5,
+    });
+
+    // Sang 02/12 chưa check-in vẫn giữ chuỗi 3 từ hôm qua
+    const summaryDec2Morning = getMorningCheckinSummary(db, userId, {
+      now: new Date('2026-12-02T05:55:00+07:00'),
+    });
+    assert.equal(summaryDec2Morning.todayCheckin, null);
+    assert.equal(summaryDec2Morning.streak.current, 3);
+    assert.equal(summaryDec2Morning.streak.best, 3);
+
+    // Bộ lọc firstOnly & status
+    const firstOnlySummary = getMorningCheckinSummary(db, userId, {
+      firstOnly: true,
+      now: new Date('2026-12-01T15:00:00+07:00'),
+    });
+    assert.equal(firstOnlySummary.logs.length, 4);
+
+    const beforeOnlySummary = getMorningCheckinSummary(db, userId, {
+      status: 'before',
+      now: new Date('2026-12-01T15:00:00+07:00'),
+    });
+    assert.equal(beforeOnlySummary.logs.length, 2);
+    assert.ok(beforeOnlySummary.logs.every((l) => l.status === 'before'));
+
+    // Nếu 02/12 lượt đầu làm bài sau 6h -> current streak về 0, best vẫn là 3
+    createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 2,
+      startedAt: new Date('2026-12-02T07:00:00+07:00'),
+    });
+    const summaryDec2Broken = getMorningCheckinSummary(db, userId, {
+      now: new Date('2026-12-02T07:05:00+07:00'),
+    });
+    assert.equal(summaryDec2Broken.streak.current, 0);
+    assert.equal(summaryDec2Broken.streak.best, 3);
+  } finally {
+    db.close();
+  }
+});
+
+test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi xóa 1 phiên và xóa sạch khi reset toàn bộ tiến độ', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number }>;
+    };
+    const quizId = quizzesData.quizzes[0].id;
+
+    // Tạo phiên làm bài -> SessionView trả về checkin
+    const sRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 3 }),
+    });
+    assert.equal(sRes.status, 201);
+    const session = (await sRes.json()) as {
+      id: string;
+      checkin: {
+        checkinDate: string;
+        localTime: string;
+        status: string;
+        statusLabel: string;
+        isFirstOfDay: boolean;
+      };
+    };
+    assert.ok(session.checkin);
+    assert.match(session.checkin.checkinDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(session.checkin.localTime, /^\d{2}:\d{2}:\d{2}$/);
+    assert.ok(['before', 'on_time', 'after'].includes(session.checkin.status));
+    assert.equal(session.checkin.isFirstOfDay, true);
+
+    // GET /api/checkins trả về log đã ghi
+    const checkinsRes = await fetch(`${ctx.baseUrl}/api/checkins`, {
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(checkinsRes.status, 200);
+    const checkinsData = (await checkinsRes.json()) as {
+      stats: { totalLogs: number; totalDays: number };
+      todayCheckin: { sessionId: string | null } | null;
+      logs: Array<{ sessionId: string | null }>;
+    };
+    assert.equal(checkinsData.stats.totalLogs, 1);
+    assert.equal(checkinsData.stats.totalDays, 1);
+    assert.equal(checkinsData.todayCheckin?.sessionId, session.id);
+    assert.equal(checkinsData.logs.length, 1);
+
+    // GET /api/history cũng gắn kèm thông tin checkin
+    const histRes = await fetch(`${ctx.baseUrl}/api/history`, {
+      headers: { 'x-guest-token': guestToken },
+    });
+    const histData = (await histRes.json()) as {
+      sessions: Array<{ id: string; checkin?: { status: string } }>;
+    };
+    assert.equal(histData.sessions.length, 1);
+    assert.equal(histData.sessions[0].checkin?.status, session.checkin.status);
+
+    // Xóa 1 phiên -> log check-in vẫn được giữ lại (session_id về null)
+    const delRes = await fetch(`${ctx.baseUrl}/api/sessions/${session.id}`, {
+      method: 'DELETE',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(delRes.status, 200);
+
+    const checkinsAfterDel = (await (
+      await fetch(`${ctx.baseUrl}/api/checkins`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      stats: { totalLogs: number };
+      logs: Array<{ sessionId: string | null }>;
+    };
+    assert.equal(checkinsAfterDel.stats.totalLogs, 1);
+    assert.equal(checkinsAfterDel.logs[0].sessionId, null);
+
+    // Đặt lại toàn bộ tiến độ (resetStats=true) -> xóa sạch log check-in
+    const clearAllRes = await fetch(
+      `${ctx.baseUrl}/api/history?resetStats=true`,
+      {
+        method: 'DELETE',
+        headers: { 'x-guest-token': guestToken },
+      }
+    );
+    assert.equal(clearAllRes.status, 200);
+
+    const checkinsFinal = (await (
+      await fetch(`${ctx.baseUrl}/api/checkins`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      stats: { totalLogs: number; totalDays: number };
+      logs: Array<unknown>;
+    };
+    assert.equal(checkinsFinal.stats.totalLogs, 0);
+    assert.equal(checkinsFinal.stats.totalDays, 0);
+    assert.equal(checkinsFinal.logs.length, 0);
   } finally {
     await ctx.cleanup();
   }

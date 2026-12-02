@@ -117,6 +117,53 @@ export interface SessionChapterSummary {
   wrong: number;
 }
 
+export type CheckinStatus = 'before' | 'on_time' | 'after';
+
+export interface MorningCheckinMeta {
+  checkinDate: string;
+  checkedInAt: string;
+  localTime: string;
+  status: CheckinStatus;
+  statusLabel: string;
+  deltaSeconds: number;
+  deltaLabel: string;
+  isFirstOfDay?: boolean;
+}
+
+export interface MorningCheckinRecord extends MorningCheckinMeta {
+  id: number;
+  sessionId: string | null;
+  subjectId: number | null;
+  subjectSlug: string | null;
+  subjectName: string;
+  quizId: number | null;
+  quizTitle: string;
+  mode: QuizMode;
+  isFirstOfDay: boolean;
+}
+
+export interface MorningCheckinSummary {
+  timezone: string;
+  targetTime: string;
+  onTimeWindowMinutes: number;
+  todayDate: string;
+  serverNowLocal: string;
+  todayCheckin: MorningCheckinRecord | null;
+  streak: {
+    current: number;
+    best: number;
+  };
+  stats: {
+    totalDays: number;
+    beforeDays: number;
+    onTimeDays: number;
+    afterDays: number;
+    totalLogs: number;
+  };
+  encouragement: string;
+  logs: MorningCheckinRecord[];
+}
+
 export interface SessionView {
   id: string;
   quizId: number;
@@ -135,6 +182,7 @@ export interface SessionView {
   wrongCount: number | null;
   score: number | null;
   isExpired: boolean;
+  checkin: MorningCheckinMeta;
   chapters: SessionChapterSummary[];
   questions: SessionViewQuestion[];
 }
