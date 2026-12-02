@@ -136,10 +136,10 @@ test('Sync Service: đồng bộ 100% kho quiz_doc thực tế không lỗi và 
   try {
     const first = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
     assert.equal(first.subjectsTotal, 5);
-    assert.ok(first.quizzesProcessed >= 7);
+    assert.ok(first.quizzesProcessed >= 8);
     assert.equal(first.quizzesCreated, first.quizzesProcessed);
     assert.equal(first.quizzesFailed, 0);
-    assert.ok(first.questionsTotal >= 1950);
+    assert.ok(first.questionsTotal >= 2123);
 
     // Lần 2 không đổi -> unchanged toàn bộ
     const second = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
@@ -197,6 +197,35 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     )!;
     assert.equal(osBank.totalQuestions, 375);
     assert.equal(osBank.chapters.length, 8);
+
+    const cryptoSubj = subjData.subjects.find(
+      (s) => s.slug === 'mat-ma-hoc-co-so'
+    );
+    assert.ok(cryptoSubj);
+    assert.equal(cryptoSubj.questionCount, 173);
+
+    const cryptoQuizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/mat-ma-hoc-co-so/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(cryptoQuizzesRes.status, 200);
+    const cryptoQuizzesData = (await cryptoQuizzesRes.json()) as {
+      quizzes: Array<{
+        slug: string;
+        totalQuestions: number;
+        chapters: Array<{ chapterIndex: number; questionCount: number }>;
+      }>;
+    };
+    assert.deepEqual(
+      cryptoQuizzesData.quizzes.map((q) => q.slug),
+      ['mat-ma-hoc-co-so-ngan-hang-chuong-1-3']
+    );
+    const cryptoBank = cryptoQuizzesData.quizzes[0];
+    assert.equal(cryptoBank.totalQuestions, 173);
+    assert.deepEqual(
+      cryptoBank.chapters.map((c) => c.questionCount),
+      [30, 74, 69]
+    );
 
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
