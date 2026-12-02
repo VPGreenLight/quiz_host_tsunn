@@ -119,6 +119,8 @@ export interface SessionChapterSummary {
 
 export type CheckinStatus = 'before' | 'on_time' | 'after';
 
+export type CheckinSource = 'manual' | 'session';
+
 export interface MorningCheckinMeta {
   checkinDate: string;
   checkedInAt: string;
@@ -138,7 +140,8 @@ export interface MorningCheckinRecord extends MorningCheckinMeta {
   subjectName: string;
   quizId: number | null;
   quizTitle: string;
-  mode: QuizMode;
+  mode: QuizMode | 'manual';
+  source: CheckinSource;
   isFirstOfDay: boolean;
 }
 
@@ -162,6 +165,13 @@ export interface MorningCheckinSummary {
   };
   encouragement: string;
   logs: MorningCheckinRecord[];
+}
+
+export interface ManualCheckinResult {
+  created: boolean;
+  alreadyCheckedIn: boolean;
+  checkin: MorningCheckinRecord;
+  summary: MorningCheckinSummary;
 }
 
 export interface SessionView {

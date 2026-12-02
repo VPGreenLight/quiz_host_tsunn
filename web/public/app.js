@@ -3,7 +3,7 @@
   const root = document.getElementById('appRoot');
 
   const state = {
-    view: 'home', // 'home' | 'subject' | 'session' | 'admin'
+    view: 'home', // 'home' | 'subject' | 'session' | 'checkins' | 'admin'
     subjects: [],
     history: [],
     checkins: null,
@@ -140,6 +140,70 @@
     state.checkins = await api(buildCheckinsQuery());
   }
 
+  async function refreshCheckinBadge() {
+    try {
+      const data = await api('/api/checkins?limit=1');
+      if (state.view === 'checkins') {
+        await loadCheckins();
+      } else {
+        state.checkins = data;
+      }
+      updateNavbarFlame();
+    } catch {
+      // Ignore badge refresh error on secondary routes
+    }
+  }
+
+  function updateNavbarFlame() {
+    const flameBtn = document.getElementById('navCheckinBtn');
+    const countEl = document.getElementById('navStreakCount');
+    const homeBtn = document.getElementById('navHomeBtn');
+    const adminBtn = document.getElementById('navAdminBtn');
+
+    if (homeBtn) homeBtn.classList.toggle('nav-active', state.view === 'home');
+    if (adminBtn) adminBtn.classList.toggle('nav-active', state.view === 'admin');
+
+    if (!flameBtn || !countEl) return;
+    flameBtn.classList.toggle('nav-active', state.view === 'checkins');
+    flameBtn.classList.remove('lit', 'late', 'pending');
+
+    const ck = state.checkins;
+    if (!ck) {
+      countEl.textContent = '0';
+      flameBtn.classList.add('pending');
+      flameBtn.title = 'Check-in học sớm 6h sáng';
+      return;
+    }
+
+    countEl.textContent = String(ck.streak.current);
+    const todayCk = ck.todayCheckin;
+    if (todayCk) {
+      const timeShort = todayCk.localTime.slice(0, 5);
+      if (todayCk.status === 'before' || todayCk.status === 'on_time') {
+        flameBtn.classList.add('lit');
+        flameBtn.title = `Đã check-in hôm nay lúc ${timeShort} (${todayCk.statusLabel}) • Chuỗi ${ck.streak.current} ngày`;
+      } else {
+        flameBtn.classList.add('late');
+        flameBtn.title = `Đã check-in hôm nay lúc ${timeShort} (${todayCk.statusLabel})`;
+      }
+    } else {
+      flameBtn.classList.add('pending');
+      flameBtn.title =
+        ck.streak.current > 0
+          ? `Hôm nay chưa check-in • Chuỗi hiện tại: ${ck.streak.current} ngày — Bấm để điểm danh`
+          : 'Hôm nay chưa check-in 6h sáng — Bấm để điểm danh ngay!';
+    }
+  }
+
+  async function openCheckins() {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    state.view = 'checkins';
+    await loadCheckins();
+    window.history.replaceState(null, '', '/checkins');
+    render();
+  }
+
   async function loadHome() {
     clearTimer();
     state.mobilePaletteOpen = false;
@@ -194,6 +258,7 @@
     }
     startSessionTimer();
     render();
+    refreshCheckinBadge();
   }
 
   async function loadSession(sessionId) {
@@ -204,6 +269,7 @@
     state.view = 'session';
     startSessionTimer();
     render();
+    refreshCheckinBadge();
   }
 
   function startSessionTimer() {
@@ -293,65 +359,21 @@
       })
       .join('');
 
-    const ck = state.checkins;
-    const todayCk = ck && ck.todayCheckin;
-    const checkinBannerHtml = ck
-      ? `
-        <div class="card checkin-hero">
-          <div class="checkin-hero-top">
-            <div class="checkin-hero-main">
-              <div class="badges" style="margin-bottom:6px;">
-                <span class="badge badge-blue">Check-in học sớm ${escapeHtml(ck.targetTime)} sáng</span>
-                ${
-                  todayCk
-                    ? `<span class="badge ${getCheckinBadgeClass(todayCk.status)}">${getCheckinIcon(todayCk.status)} Hôm nay: ${escapeHtml(todayCk.statusLabel)} (${escapeHtml(todayCk.localTime.slice(0, 5))})</span>`
-                    : `<span class="badge badge-amber">⏰ Hôm nay chưa check-in</span>`
-                }
-                <span class="badge">Giờ VN: <span class="checkin-time" style="margin-left:4px;">${escapeHtml(ck.serverNowLocal.slice(0, 5))}</span></span>
-              </div>
-              <p style="margin:0; font-weight:600;">${escapeHtml(ck.encouragement)}</p>
-              <p class="muted" style="margin:4px 0 0; font-size:0.82rem;">
-                Mốc chuẩn 06:00 (UTC+7): Trước 06:00 = Trước 6h sáng • 06:00–06:05 = Đúng lúc 6h sáng • Sau 06:05 = Sau 6h sáng. Lần vào làm bài đầu tiên trong ngày tính chuỗi dậy sớm.
-              </p>
-            </div>
-            <div class="checkin-stats">
-              <div class="checkin-stat">
-                <div class="checkin-stat-val">🔥 ${ck.streak.current} ngày</div>
-                <div class="checkin-stat-label">Chuỗi dậy sớm (kỷ lục: ${ck.streak.best})</div>
-              </div>
-              <div class="checkin-stat">
-                <div class="checkin-stat-val" style="color:var(--success);">${ck.stats.beforeDays}</div>
-                <div class="checkin-stat-label">Ngày trước 6h</div>
-              </div>
-              <div class="checkin-stat">
-                <div class="checkin-stat-val" style="color:var(--primary);">${ck.stats.onTimeDays}</div>
-                <div class="checkin-stat-label">Ngày đúng 6h</div>
-              </div>
-              <div class="checkin-stat">
-                <div class="checkin-stat-val" style="color:var(--warning);">${ck.stats.afterDays}</div>
-                <div class="checkin-stat-label">Ngày sau 6h</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      `
-      : '';
-
     const historyHtml =
       state.history.length === 0
         ? '<p class="muted">Bạn chưa có phiên làm bài nào.</p>'
         : `
           <div class="table-wrap">
-            <table>
+            <table class="history-table">
               <thead>
                 <tr>
                   <th>Môn / Bộ đề</th>
-                  <th>Chế độ</th>
-                  <th>Bắt đầu (6h sáng)</th>
-                  <th>Tiến độ</th>
-                  <th>Điểm</th>
-                  <th>Trạng thái</th>
-                  <th></th>
+                  <th class="col-nowrap">Chế độ</th>
+                  <th class="col-nowrap">Bắt đầu</th>
+                  <th class="col-nowrap">Tiến độ</th>
+                  <th class="col-nowrap">Điểm</th>
+                  <th class="col-nowrap">Trạng thái</th>
+                  <th class="col-actions">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -363,8 +385,8 @@
                         <strong>${escapeHtml(h.subjectName)}</strong><br />
                         <span class="muted">${escapeHtml(h.quizTitle)}</span>
                       </td>
-                      <td><span class="badge badge-blue">${formatModeLabel(h.mode)}</span></td>
-                      <td>
+                      <td class="col-nowrap"><span class="badge badge-blue">${formatModeLabel(h.mode)}</span></td>
+                      <td class="col-nowrap">
                         ${
                           h.checkin
                             ? `
@@ -379,14 +401,19 @@
                             : '—'
                         }
                       </td>
-                      <td>${h.answeredCount}/${h.totalQuestions} câu</td>
-                      <td>${h.score !== null ? `<strong>${h.score} / 10</strong>` : '—'}</td>
-                      <td>${h.submittedAt ? '<span class="badge badge-green">Đã nộp</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
-                      <td>
-                        <div class="form-row" style="gap:6px; justify-content:flex-end;">
-                          <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">
-                            ${h.submittedAt ? 'Xem kết quả' : 'Tiếp tục'}
-                          </button>
+                      <td class="col-nowrap">${h.answeredCount}/${h.totalQuestions} câu</td>
+                      <td class="col-nowrap">${h.score !== null ? `<strong>${h.score} / 10</strong>` : '—'}</td>
+                      <td class="col-nowrap">${h.submittedAt ? '<span class="badge badge-green">✓ Hoàn thành</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
+                      <td class="col-actions">
+                        <div class="history-actions">
+                          ${
+                            h.submittedAt
+                              ? `<button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">Xem chi tiết</button>`
+                              : `
+                                <button class="btn btn-success btn-sm" data-finish-session="${escapeHtml(h.id)}">✓ Hoàn thành</button>
+                                <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">Tiếp tục</button>
+                              `
+                          }
                           <button class="btn btn-danger btn-sm" data-delete-session="${escapeHtml(h.id)}">Xóa</button>
                         </div>
                       </td>
@@ -399,53 +426,8 @@
           </div>
         `;
 
-    const checkinLogsHtml =
-      !ck || ck.logs.length === 0
-        ? '<p class="muted" style="margin:0;">Chưa có log check-in nào khớp bộ lọc hiện tại. Hãy bắt đầu một phiên làm bài để hệ thống ghi nhận giờ check-in!</p>'
-        : `
-          <div class="table-wrap" style="margin:0;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Ngày</th>
-                  <th>Giờ vào làm bài</th>
-                  <th>Mốc 6h sáng</th>
-                  <th>Môn / Bộ đề</th>
-                  <th>Lượt</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${ck.logs
-                  .map(
-                    (log) => `
-                    <tr>
-                      <td><strong>${escapeHtml(formatCheckinDate(log.checkinDate))}</strong></td>
-                      <td><span class="checkin-time"><strong>${escapeHtml(log.localTime)}</strong></span></td>
-                      <td>
-                        <span class="badge ${getCheckinBadgeClass(log.status)}">
-                          ${getCheckinIcon(log.status)} ${escapeHtml(log.statusLabel)}
-                        </span>
-                        <div class="muted" style="font-size:0.78rem; margin-top:3px;">${escapeHtml(log.deltaLabel)}</div>
-                      </td>
-                      <td>
-                        <strong>${escapeHtml(log.subjectName)}</strong><br />
-                        <span class="muted">${escapeHtml(log.quizTitle)}</span>
-                      </td>
-                      <td>
-                        ${log.isFirstOfDay ? '<span class="badge badge-green">Đầu ngày</span>' : '<span class="badge">Làm thêm</span>'}
-                      </td>
-                    </tr>
-                  `
-                  )
-                  .join('')}
-              </tbody>
-            </table>
-          </div>
-        `;
-
     root.innerHTML = `
       ${renderToast()}
-      ${checkinBannerHtml}
       <div class="section-header" style="margin-top:0;">
         <div>
           <h2>Danh sách môn học</h2>
@@ -468,26 +450,6 @@
         }
       </div>
       <div class="card">${historyHtml}</div>
-
-      <div class="section-header">
-        <div>
-          <h2>Nhật ký Check-in 6h sáng</h2>
-          <p class="muted" style="margin:2px 0 0;">Tự động ghi lại mỗi lần bắt đầu vào làm bài theo giờ Việt Nam (${ck ? `${ck.stats.totalLogs} lượt, ${ck.stats.totalDays} ngày` : 'UTC+7'}).</p>
-        </div>
-        <div class="form-row" style="gap:10px;">
-          <label class="muted">
-            <input type="checkbox" id="checkinFirstOnlyCheck" ${state.checkinFilter.firstOnly ? 'checked' : ''} />
-            Chỉ lượt đầu mỗi ngày
-          </label>
-          <select id="checkinStatusFilter">
-            <option value="all" ${state.checkinFilter.status === 'all' ? 'selected' : ''}>Tất cả mốc giờ</option>
-            <option value="before" ${state.checkinFilter.status === 'before' ? 'selected' : ''}>Trước 6h sáng</option>
-            <option value="on_time" ${state.checkinFilter.status === 'on_time' ? 'selected' : ''}>Đúng lúc 6h sáng</option>
-            <option value="after" ${state.checkinFilter.status === 'after' ? 'selected' : ''}>Sau 6h sáng</option>
-          </select>
-        </div>
-      </div>
-      <div class="card">${checkinLogsHtml}</div>
     `;
 
     root.querySelectorAll('[data-open-subject]').forEach((btn) => {
@@ -504,6 +466,36 @@
     });
     root.querySelectorAll('[data-open-session]').forEach((btn) => {
       btn.onclick = () => loadSession(btn.getAttribute('data-open-session'));
+    });
+    root.querySelectorAll('[data-finish-session]').forEach((btn) => {
+      btn.onclick = async () => {
+        const sid = btn.getAttribute('data-finish-session');
+        const target = state.history.find((x) => x.id === sid);
+        if (
+          target &&
+          target.answeredCount < target.totalQuestions &&
+          !confirm(
+            `Phiên này mới làm ${target.answeredCount}/${target.totalQuestions} câu. Xác nhận hoàn thành và chốt điểm ngay?`
+          )
+        ) {
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await api(`/api/sessions/${encodeURIComponent(sid)}/submit`, {
+            method: 'POST',
+          });
+          if (target) {
+            target.submittedAt = res.submittedAt;
+            target.score = res.score;
+            target.answeredCount = res.answeredCount;
+          }
+          showToast('success', `✓ Đã hoàn thành bài làm — Điểm: ${res.score} / 10`);
+        } catch (err) {
+          btn.disabled = false;
+          showToast('error', err.message);
+        }
+      };
     });
     root.querySelectorAll('[data-delete-session]').forEach((btn) => {
       btn.onclick = async () => {
@@ -546,6 +538,169 @@
           await loadHome();
           showToast('success', 'Đã đặt lại toàn bộ lịch sử và tiến độ ôn tập.');
         } catch (err) {
+          showToast('error', err.message);
+        }
+      };
+    }
+  }
+
+  function renderCheckins() {
+    const ck = state.checkins;
+    if (!ck) {
+      root.innerHTML = `<div class="card">Đang tải dữ liệu Check-in...</div>`;
+      return;
+    }
+    const todayCk = ck.todayCheckin;
+
+    const checkinLogsHtml =
+      ck.logs.length === 0
+        ? '<p class="muted" style="margin:0;">Chưa có log check-in nào khớp bộ lọc hiện tại. Hãy ấn nút Check-in ngay hoặc bắt đầu làm bài!</p>'
+        : `
+          <div class="table-wrap" style="margin:0;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Giờ check-in</th>
+                  <th>Mốc 6h sáng</th>
+                  <th>Nguồn / Bộ đề</th>
+                  <th>Lượt</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ck.logs
+                  .map(
+                    (log) => `
+                    <tr>
+                      <td><strong>${escapeHtml(formatCheckinDate(log.checkinDate))}</strong></td>
+                      <td><span class="checkin-time"><strong>${escapeHtml(log.localTime)}</strong></span></td>
+                      <td>
+                        <span class="badge ${getCheckinBadgeClass(log.status)}">
+                          ${getCheckinIcon(log.status)} ${escapeHtml(log.statusLabel)}
+                        </span>
+                        <div class="muted" style="font-size:0.78rem; margin-top:3px;">${escapeHtml(log.deltaLabel)}</div>
+                      </td>
+                      <td>
+                        <div>
+                          <span class="badge ${log.source === 'manual' ? 'badge-green' : 'badge-blue'}" style="margin-bottom:4px;">
+                            ${log.source === 'manual' ? '👆 Ấn nút' : '📝 Vào bài'}
+                          </span>
+                        </div>
+                        <strong>${escapeHtml(log.subjectName)}</strong><br />
+                        <span class="muted">${escapeHtml(log.quizTitle)}</span>
+                      </td>
+                      <td>
+                        ${log.isFirstOfDay ? '<span class="badge badge-green">Đầu ngày</span>' : '<span class="badge">Làm thêm</span>'}
+                      </td>
+                    </tr>
+                  `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+    root.innerHTML = `
+      ${renderToast()}
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <button class="btn btn-outline btn-sm" id="backFromCheckinsBtn">← Về trang chủ</button>
+          <h2 style="margin-top:10px;">🔥 Check-in học sớm 6h sáng</h2>
+        </div>
+      </div>
+
+      <div class="card checkin-hero">
+        <div class="checkin-hero-top">
+          <div class="checkin-hero-main">
+            <div class="badges" style="margin-bottom:8px;">
+              <span class="badge badge-blue">Mốc chuẩn ${escapeHtml(ck.targetTime)} sáng</span>
+              ${
+                todayCk
+                  ? `<span class="badge ${getCheckinBadgeClass(todayCk.status)}">${getCheckinIcon(todayCk.status)} Hôm nay: ${escapeHtml(todayCk.statusLabel)} (${escapeHtml(todayCk.localTime.slice(0, 5))})</span>`
+                  : `<span class="badge badge-amber">⏰ Hôm nay chưa check-in</span>`
+              }
+              <span class="badge">Giờ VN: <span class="checkin-time" style="margin-left:4px;">${escapeHtml(ck.serverNowLocal.slice(0, 5))}</span></span>
+            </div>
+            <p style="margin:0; font-weight:600;">${escapeHtml(ck.encouragement)}</p>
+            <p class="muted" style="margin:6px 0 0; font-size:0.84rem;">
+              Ấn nút điểm danh ngay khi bắt đầu ngồi vào bàn học (không cần đợi làm xong đề 50 câu). Quy ước UTC+7: Trước 06:00 = Trước 6h sáng • 06:00–06:05 = Đúng lúc 6h sáng • Sau 06:05 = Sau 6h sáng.
+            </p>
+            <div class="checkin-cta-row">
+              ${
+                todayCk
+                  ? `<button class="btn btn-checkin-done" id="manualCheckinBtn" disabled>✓ Đã check-in hôm nay lúc ${escapeHtml(todayCk.localTime.slice(0, 5))} (${escapeHtml(todayCk.statusLabel)})</button>`
+                  : `<button class="btn btn-checkin-now" id="manualCheckinBtn">🔥 Ấn Check-in ngay (${escapeHtml(ck.serverNowLocal.slice(0, 5))})</button>`
+              }
+              <button class="btn btn-outline btn-sm" id="goStudyFromCheckinBtn">Vào chọn đề làm bài</button>
+            </div>
+          </div>
+
+          <div class="checkin-stats">
+            <div class="checkin-stat">
+              <div class="checkin-stat-val">🔥 ${ck.streak.current} ngày</div>
+              <div class="checkin-stat-label">Chuỗi dậy sớm (kỷ lục: ${ck.streak.best})</div>
+            </div>
+            <div class="checkin-stat">
+              <div class="checkin-stat-val" style="color:var(--success);">${ck.stats.beforeDays}</div>
+              <div class="checkin-stat-label">Ngày trước 6h</div>
+            </div>
+            <div class="checkin-stat">
+              <div class="checkin-stat-val" style="color:var(--primary);">${ck.stats.onTimeDays}</div>
+              <div class="checkin-stat-label">Ngày đúng 6h</div>
+            </div>
+            <div class="checkin-stat">
+              <div class="checkin-stat-val" style="color:var(--warning);">${ck.stats.afterDays}</div>
+              <div class="checkin-stat-label">Ngày sau 6h</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div>
+          <h2>Nhật ký Check-in 6h sáng</h2>
+          <p class="muted" style="margin:2px 0 0;">Lưu giờ ấn nút điểm danh &amp; thời điểm bắt đầu vào làm bài (${ck.stats.totalLogs} lượt, ${ck.stats.totalDays} ngày).</p>
+        </div>
+        <div class="form-row" style="gap:10px;">
+          <label class="muted">
+            <input type="checkbox" id="checkinFirstOnlyCheck" ${state.checkinFilter.firstOnly ? 'checked' : ''} />
+            Chỉ lượt đầu mỗi ngày
+          </label>
+          <select id="checkinStatusFilter">
+            <option value="all" ${state.checkinFilter.status === 'all' ? 'selected' : ''}>Tất cả mốc giờ</option>
+            <option value="before" ${state.checkinFilter.status === 'before' ? 'selected' : ''}>Trước 6h sáng</option>
+            <option value="on_time" ${state.checkinFilter.status === 'on_time' ? 'selected' : ''}>Đúng lúc 6h sáng</option>
+            <option value="after" ${state.checkinFilter.status === 'after' ? 'selected' : ''}>Sau 6h sáng</option>
+          </select>
+        </div>
+      </div>
+      <div class="card">${checkinLogsHtml}</div>
+    `;
+
+    document.getElementById('backFromCheckinsBtn').onclick = loadHome;
+    document.getElementById('goStudyFromCheckinBtn').onclick = loadHome;
+
+    const manualBtn = document.getElementById('manualCheckinBtn');
+    if (manualBtn && !manualBtn.disabled) {
+      manualBtn.onclick = async () => {
+        manualBtn.disabled = true;
+        try {
+          const res = await api('/api/checkins', { method: 'POST' });
+          state.checkins = res.summary;
+          if (state.checkinFilter.firstOnly || state.checkinFilter.status !== 'all') {
+            await loadCheckins();
+          }
+          const c = res.checkin;
+          const toastType = c.status === 'after' ? 'warning' : 'success';
+          showToast(
+            toastType,
+            res.alreadyCheckedIn
+              ? `Hôm nay bạn đã check-in từ ${c.localTime.slice(0, 5)} (${c.statusLabel}).`
+              : `${getCheckinIcon(c.status)} Check-in thành công lúc ${c.localTime.slice(0, 5)} (${c.statusLabel} • ${c.deltaLabel})!`
+          );
+        } catch (err) {
+          manualBtn.disabled = false;
           showToast('error', err.message);
         }
       };
@@ -780,6 +935,7 @@
       : '';
     return `
       <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
+      ${s.submittedAt ? '<span class="badge badge-green">✓ Hoàn thành</span>' : ''}
       ${checkinBadge}
       <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
       ${s.correctCount !== null ? `<span class="badge badge-green">Đúng: ${s.correctCount}</span>` : ''}
@@ -936,6 +1092,11 @@
     if (fabEl) {
       fabEl.textContent = `Câu ${state.sessionFilter.focusedIndex}/${s.totalQuestions} • Bảng câu hỏi`;
     }
+
+    const submitBtnEl = document.getElementById('submitExamBtn');
+    if (submitBtnEl && isPractice && !isSubmitted) {
+      submitBtnEl.classList.toggle('btn-finish-ready', s.answeredCount >= s.totalQuestions);
+    }
   }
 
   function renderSession() {
@@ -1049,7 +1210,13 @@
         </div>
         <div class="form-row session-actions">
           ${s.expiresAt && !isSubmitted ? `<span class="timer-box" id="sessionTimerBox">Còn lại: ${formatDuration(remainingMs)}</span>` : ''}
-          ${!isSubmitted && !isPractice ? `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>` : ''}
+          ${
+            !isSubmitted
+              ? isPractice
+                ? `<button class="btn btn-success btn-sm${s.answeredCount >= s.totalQuestions ? ' btn-finish-ready' : ''}" id="submitExamBtn">✓ Hoàn thành bài</button>`
+                : `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>`
+              : ''
+          }
           <button class="btn btn-outline btn-sm" id="resetSessionBtn">Đặt lại bài</button>
           <button class="btn btn-outline btn-sm" id="backSubjectBtn">Đổi chế độ / Bộ đề</button>
         </div>
@@ -1142,15 +1309,25 @@
     if (submitBtn) {
       submitBtn.onclick = async () => {
         const unanswered = s.totalQuestions - s.answeredCount;
-        if (unanswered > 0 && !confirm(`Bạn còn ${unanswered} câu chưa chọn. Xác nhận nộp bài?`)) {
-          return;
+        if (unanswered > 0) {
+          const confirmMsg = isPractice
+            ? `Bạn còn ${unanswered} câu chưa làm. Xác nhận hoàn thành và chốt điểm phiên ôn tập này?`
+            : `Bạn còn ${unanswered} câu chưa chọn. Xác nhận nộp bài?`;
+          if (!confirm(confirmMsg)) {
+            return;
+          }
         }
         try {
           state.currentSession = await api(`/api/sessions/${encodeURIComponent(s.id)}/submit`, {
             method: 'POST',
           });
           clearTimer();
-          render();
+          showToast(
+            'success',
+            isPractice
+              ? '✓ Đã hoàn thành và chốt điểm phiên ôn tập.'
+              : '✓ Đã nộp bài & chấm điểm.'
+          );
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
           showToast('error', err.message);
@@ -1740,9 +1917,11 @@
   }
 
   function render() {
+    updateNavbarFlame();
     if (state.view === 'home') renderHome();
     else if (state.view === 'subject') renderSubject();
     else if (state.view === 'session') renderSession();
+    else if (state.view === 'checkins') renderCheckins();
     else if (state.view === 'admin') renderAdmin();
   }
 
@@ -1777,6 +1956,7 @@
   });
 
   document.getElementById('brandHomeBtn').onclick = loadHome;
+  document.getElementById('navCheckinBtn').onclick = openCheckins;
   document.getElementById('navHomeBtn').onclick = loadHome;
   document.getElementById('navAdminBtn').onclick = openAdmin;
 
@@ -1784,11 +1964,15 @@
   (async function bootstrap() {
     const path = window.location.pathname;
     try {
-      if (path === '/admin') {
+      if (path === '/checkins') {
+        await openCheckins();
+      } else if (path === '/admin') {
         await openAdmin();
+        refreshCheckinBadge();
       } else if (path.startsWith('/subjects/')) {
         const slug = decodeURIComponent(path.replace('/subjects/', ''));
         await loadSubject(slug);
+        refreshCheckinBadge();
       } else if (path.startsWith('/sessions/')) {
         const id = decodeURIComponent(path.replace('/sessions/', ''));
         await loadSession(id);

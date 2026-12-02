@@ -31,7 +31,10 @@ import {
   submitAnswer,
   submitSession,
 } from './services/sessionService.ts';
-import { getMorningCheckinSummary } from './services/checkinService.ts';
+import {
+  getMorningCheckinSummary,
+  recordManualCheckin,
+} from './services/checkinService.ts';
 import {
   ensureSubject,
   syncQuizDocDirectory,
@@ -631,6 +634,12 @@ export function createAppServer(options: AppServerOptions): http.Server {
           200,
           getMorningCheckinSummary(db, user.id, { limit, firstOnly, status })
         );
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/checkins') {
+        const result = recordManualCheckin(db, user.id);
+        sendJson(res, result.created ? 201 : 200, result);
         return;
       }
 

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   CheckinStatus,
+  ManualCheckinResult,
   MorningCheckinMeta,
   MorningCheckinRecord,
   MorningCheckinSummary,
@@ -24,7 +25,7 @@ interface RawCheckinRow {
   subjectName: string;
   quizId: number | null;
   quizTitle: string;
-  mode: QuizMode;
+  mode: QuizMode | 'manual';
   checkinDate: string;
   checkedInAt: string;
   localTime: string;
@@ -39,11 +40,18 @@ const CHECKIN_ROW_SELECT = `
     mc.session_id AS sessionId,
     mc.subject_id AS subjectId,
     s.slug AS subjectSlug,
-    COALESCE(s.name, 'Môn học đã xóa') AS subjectName,
+    COALESCE(
+      s.name,
+      CASE
+        WHEN mc.mode = 'manual' THEN 'Điểm danh 6h sáng'
+        ELSE 'Môn học đã xóa'
+      END
+    ) AS subjectName,
     mc.quiz_id AS quizId,
     COALESCE(
       qz.title,
       CASE
+        WHEN mc.mode = 'manual' THEN 'Ấn nút Check-in thủ công'
         WHEN mc.mode = 'wrong_review' THEN 'Ôn tập câu sai toàn môn'
         ELSE 'Bộ đề đã cập nhật'
       END
@@ -165,6 +173,7 @@ function mapCheckinRow(row: RawCheckinRow): MorningCheckinRecord {
     quizId: row.quizId,
     quizTitle: row.quizTitle,
     mode: row.mode,
+    source: row.mode === 'manual' ? 'manual' : 'session',
     checkinDate: row.checkinDate,
     checkedInAt: row.checkedInAt,
     localTime: row.localTime,
@@ -265,12 +274,65 @@ function buildEncouragementMessage(
   }
 
   if (nowMeta.status === 'before') {
-    return `Đang là ${nowMeta.localTime.slice(0, 5)} (trước 6h sáng). Vào làm ngay 1 đề để ghi nhận check-in dậy sớm hôm nay!`;
+    return `Đang là ${nowMeta.localTime.slice(0, 5)} (trước 6h sáng). Ấn nút Check-in ngay trước khi bắt đầu làm bài để giữ chuỗi dậy sớm!`;
   }
   if (nowMeta.status === 'on_time') {
-    return `Đang trong khung giờ vàng 06:00–06:0${CHECKIN_ON_TIME_WINDOW_MINUTES}! Bắt đầu làm bài ngay để ghi nhận check-in Đúng lúc 6h sáng.`;
+    return `Đang trong khung giờ vàng 06:00–06:0${CHECKIN_ON_TIME_WINDOW_MINUTES}! Ấn nút Check-in ngay để ghi nhận Đúng lúc 6h sáng trước khi vào làm đề.`;
   }
-  return `Hôm nay bạn chưa check-in phiên làm bài nào. Vào làm bài ngay bây giờ để ghi nhận nhật ký học tập (mục tiêu ngày mai: trước hoặc đúng 06:00).`;
+  return `Hôm nay bạn chưa check-in. Ấn nút Check-in ngay để ghi nhận giờ học (mục tiêu ngày mai: bấm check-in trước hoặc đúng 06:00 trước khi làm đề).`;
+}
+
+export function recordManualCheckin(
+  db: DatabaseSync,
+  userId: number,
+  now?: Date
+): ManualCheckinResult {
+  const nowDate = now ?? new Date();
+  const meta = evaluateMorningCheckin(nowDate);
+
+  const existingToday = db
+    .prepare(
+      `${CHECKIN_ROW_SELECT}
+       WHERE mc.user_id = ? AND mc.checkin_date = ? AND mc.is_first_of_day = 1
+       LIMIT 1`
+    )
+    .get(userId, meta.checkinDate) as RawCheckinRow | undefined;
+
+  if (existingToday) {
+    return {
+      created: false,
+      alreadyCheckedIn: true,
+      checkin: mapCheckinRow(existingToday),
+      summary: getMorningCheckinSummary(db, userId, { now: nowDate }),
+    };
+  }
+
+  const ins = db
+    .prepare(
+      `INSERT INTO morning_checkins (
+         user_id, session_id, subject_id, quiz_id, mode,
+         checkin_date, checked_in_at, local_time, status, delta_seconds, is_first_of_day
+       ) VALUES (?, NULL, NULL, NULL, 'manual', ?, ?, ?, ?, ?, 1)`
+    )
+    .run(
+      userId,
+      meta.checkinDate,
+      meta.checkedInAt,
+      meta.localTime,
+      meta.status,
+      meta.deltaSeconds
+    );
+
+  const insertedRow = db
+    .prepare(`${CHECKIN_ROW_SELECT} WHERE mc.id = ?`)
+    .get(Number(ins.lastInsertRowid)) as RawCheckinRow;
+
+  return {
+    created: true,
+    alreadyCheckedIn: false,
+    checkin: mapCheckinRow(insertedRow),
+    summary: getMorningCheckinSummary(db, userId, { now: nowDate }),
+  };
 }
 
 export function getMorningCheckinSummary(

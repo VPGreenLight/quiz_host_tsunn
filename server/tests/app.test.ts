@@ -9,6 +9,7 @@ import { parseQuizMarkdown } from '../src/parser/markdownParser.ts';
 import {
   evaluateMorningCheckin,
   getMorningCheckinSummary,
+  recordManualCheckin,
 } from '../src/services/checkinService.ts';
 import { createSession } from '../src/services/sessionService.ts';
 import { syncQuizDocDirectory } from '../src/services/syncService.ts';
@@ -907,6 +908,274 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
     assert.equal(checkinsFinal.stats.totalLogs, 0);
     assert.equal(checkinsFinal.stats.totalDays, 0);
     assert.equal(checkinsFinal.logs.length, 0);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Morning Check-in Manual Button: ấn nút điểm danh trước khi làm bài giữ nguyên thành tích trước 6h', () => {
+  const db = createDatabase(':memory:');
+  try {
+    syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
+    const insUser = db
+      .prepare('INSERT INTO users (role, guest_token) VALUES (?, ?)')
+      .run('guest', 'manual-checkin-tester');
+    const userId = Number(insUser.lastInsertRowid);
+
+    const quizRow = db.prepare('SELECT id FROM quizzes LIMIT 1').get() as {
+      id: number;
+    };
+
+    // 1. Người học ấn nút check-in lúc 05:55 trước khi ngồi làm đề dài 50 câu
+    const firstClick = recordManualCheckin(
+      db,
+      userId,
+      new Date('2026-12-01T05:55:00+07:00')
+    );
+    assert.equal(firstClick.created, true);
+    assert.equal(firstClick.alreadyCheckedIn, false);
+    assert.equal(firstClick.checkin.source, 'manual');
+    assert.equal(firstClick.checkin.status, 'before');
+    assert.equal(firstClick.checkin.isFirstOfDay, true);
+    assert.equal(firstClick.summary.streak.current, 1);
+    assert.equal(firstClick.summary.stats.totalLogs, 1);
+
+    // 2. Ấn lại lần 2 cùng ngày -> không tạo bản ghi trùng
+    const secondClick = recordManualCheckin(
+      db,
+      userId,
+      new Date('2026-12-01T06:02:00+07:00')
+    );
+    assert.equal(secondClick.created, false);
+    assert.equal(secondClick.alreadyCheckedIn, true);
+    assert.equal(secondClick.checkin.localTime, '05:55:00');
+    assert.equal(secondClick.summary.stats.totalLogs, 1);
+
+    // 3. Làm đề lúc 06:10 -> không ghi đè thành tích trước 6h từ nút check-in
+    const lateSession = createSession(db, userId, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 3,
+      startedAt: new Date('2026-12-01T06:10:00+07:00'),
+    });
+    assert.equal(lateSession.checkin.isFirstOfDay, false);
+    assert.equal(lateSession.checkin.status, 'after');
+
+    const summary = getMorningCheckinSummary(db, userId, {
+      now: new Date('2026-12-01T06:30:00+07:00'),
+    });
+    assert.equal(summary.todayCheckin?.status, 'before');
+    assert.equal(summary.todayCheckin?.source, 'manual');
+    assert.equal(summary.streak.current, 1);
+    assert.equal(summary.stats.totalDays, 1);
+    assert.equal(summary.stats.beforeDays, 1);
+    assert.equal(summary.stats.totalLogs, 2);
+    assert.equal(summary.logs[0].source, 'session');
+    assert.equal(summary.logs[1].source, 'manual');
+  } finally {
+    db.close();
+  }
+});
+
+test('POST /api/checkins: HTTP 201 lần đầu, HTTP 200 nếu hôm nay đã check-in và không trùng với lượt vào làm bài', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number }>;
+    };
+    const quizId = quizzesData.quizzes[0].id;
+
+    // Lần 1 ấn nút check-in -> 201
+    const c1Res = await fetch(`${ctx.baseUrl}/api/checkins`, {
+      method: 'POST',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(c1Res.status, 201);
+    const c1 = (await c1Res.json()) as {
+      created: boolean;
+      alreadyCheckedIn: boolean;
+      checkin: { source: string; isFirstOfDay: boolean };
+      summary: { stats: { totalDays: number; totalLogs: number } };
+    };
+    assert.equal(c1.created, true);
+    assert.equal(c1.alreadyCheckedIn, false);
+    assert.equal(c1.checkin.source, 'manual');
+    assert.equal(c1.checkin.isFirstOfDay, true);
+    assert.equal(c1.summary.stats.totalDays, 1);
+    assert.equal(c1.summary.stats.totalLogs, 1);
+
+    // Lần 2 ấn lại trong ngày -> 200
+    const c2Res = await fetch(`${ctx.baseUrl}/api/checkins`, {
+      method: 'POST',
+      headers: { 'x-guest-token': guestToken },
+    });
+    assert.equal(c2Res.status, 200);
+    const c2 = (await c2Res.json()) as {
+      created: boolean;
+      alreadyCheckedIn: boolean;
+      summary: { stats: { totalLogs: number } };
+    };
+    assert.equal(c2.created, false);
+    assert.equal(c2.alreadyCheckedIn, true);
+    assert.equal(c2.summary.stats.totalLogs, 1);
+
+    // Tạo phiên làm bài sau đó -> isFirstOfDay = false
+    const sRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 2 }),
+    });
+    assert.equal(sRes.status, 201);
+    const session = (await sRes.json()) as {
+      checkin: { isFirstOfDay: boolean };
+    };
+    assert.equal(session.checkin.isFirstOfDay, false);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính điểm lịch sử và không đúp thống kê', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number }>;
+    };
+    const quizId = quizzesData.quizzes[0].id;
+
+    // Tạo phiên Ôn tập (practice) 3 câu
+    const createRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId,
+        mode: 'practice',
+        fromQuestion: 1,
+        toQuestion: 3,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const session = (await createRes.json()) as {
+      id: string;
+      totalQuestions: number;
+      questions: Array<{
+        questionId: number;
+        options: Array<{ optionId: string }>;
+      }>;
+    };
+    assert.equal(session.totalQuestions, 3);
+
+    // Trả lời 2 câu đúng, 1 câu sai
+    for (let i = 0; i < 3; i++) {
+      const q = session.questions[i];
+      const row = ctx.db
+        .prepare('SELECT correct_option_ids_json FROM questions WHERE id = ?')
+        .get(q.questionId) as { correct_option_ids_json: string };
+      const trueOptId = (JSON.parse(row.correct_option_ids_json) as string[])[0];
+      const pickedOptId =
+        i < 2
+          ? trueOptId
+          : q.options.find((o) => o.optionId !== trueOptId)!.optionId;
+
+      const ansRes = await fetch(
+        `${ctx.baseUrl}/api/sessions/${session.id}/answer`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-guest-token': guestToken,
+          },
+          body: JSON.stringify({
+            questionId: q.questionId,
+            selectedOptionIds: [pickedOptId],
+          }),
+        }
+      );
+      assert.equal(ansRes.status, 200);
+    }
+
+    // Trước khi bấm Hoàn thành: history vẫn ở trạng thái Đang làm (submittedAt = null, score = null)
+    const histBefore = (await (
+      await fetch(`${ctx.baseUrl}/api/history`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      sessions: Array<{
+        id: string;
+        answeredCount: number;
+        submittedAt: string | null;
+        score: number | null;
+      }>;
+    };
+    assert.equal(histBefore.sessions[0].id, session.id);
+    assert.equal(histBefore.sessions[0].answeredCount, 3);
+    assert.equal(histBefore.sessions[0].submittedAt, null);
+    assert.equal(histBefore.sessions[0].score, null);
+
+    // Bấm Hoàn thành (POST /submit)
+    const finishRes = await fetch(
+      `${ctx.baseUrl}/api/sessions/${session.id}/submit`,
+      {
+        method: 'POST',
+        headers: { 'x-guest-token': guestToken },
+      }
+    );
+    assert.equal(finishRes.status, 200);
+    const finished = (await finishRes.json()) as {
+      submittedAt: string | null;
+      score: number | null;
+      correctCount: number | null;
+      wrongCount: number | null;
+    };
+    assert.ok(finished.submittedAt);
+    assert.equal(finished.correctCount, 2);
+    assert.equal(finished.wrongCount, 1);
+    assert.equal(finished.score, 6.67);
+
+    // Không đúp attempts trong user_question_stats
+    const statRow = ctx.db
+      .prepare(
+        'SELECT attempts FROM user_question_stats WHERE question_id = ? LIMIT 1'
+      )
+      .get(session.questions[0].questionId) as { attempts: number };
+    assert.equal(statRow.attempts, 1);
+
+    // Sau khi bấm Hoàn thành: history cập nhật ngay submittedAt và điểm 6.67
+    const histAfter = (await (
+      await fetch(`${ctx.baseUrl}/api/history`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      sessions: Array<{
+        id: string;
+        submittedAt: string | null;
+        score: number | null;
+      }>;
+    };
+    assert.ok(histAfter.sessions[0].submittedAt);
+    assert.equal(histAfter.sessions[0].score, 6.67);
   } finally {
     await ctx.cleanup();
   }
