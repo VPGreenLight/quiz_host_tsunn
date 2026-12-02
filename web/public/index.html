@@ -4,6 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quiz Host — Hệ thống Luyện tập &amp; Thi thử đa môn học</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('qh_theme');
+        var theme =
+          saved === 'dark' || saved === 'light'
+            ? saved
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
   <link
     rel="stylesheet"
@@ -25,6 +39,7 @@
       </div>
       <div class="nav-actions">
         <button class="btn btn-flame btn-sm pending" id="navCheckinBtn" title="Check-in 6h sáng">🔥 <span id="navStreakCount">0</span></button>
+        <button class="btn btn-ghost-light btn-sm" id="navThemeBtn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng tối">🌙</button>
         <button class="btn btn-ghost-light btn-sm" id="navHomeBtn">Trang chủ</button>
         <button class="btn btn-ghost-light btn-sm" id="navAdminBtn">Quản trị<span class="hide-mobile"> / Cập nhật đề</span></button>
       </div>

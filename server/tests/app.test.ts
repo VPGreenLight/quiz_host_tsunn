@@ -3,8 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { createAppServer } from '../src/app.ts';
-import { createDatabase, DEFAULT_QUIZ_DOC_DIR } from '../src/db/connection.ts';
+import {
+  createDatabase,
+  DEFAULT_QUIZ_DOC_DIR,
+  PROJECT_ROOT,
+} from '../src/db/connection.ts';
 import { parseQuizMarkdown } from '../src/parser/markdownParser.ts';
 import {
   evaluateMorningCheckin,
@@ -1176,6 +1181,456 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
     };
     assert.ok(histAfter.sessions[0].submittedAt);
     assert.equal(histAfter.sessions[0].score, 6.67);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('INT1313 Ngân hàng 447 câu & Image Assets: sync 447 câu, phục vụ 150 ảnh PNG, chặn traversal và render ảnh/LaTeX an toàn', async () => {
+  const ctx = await startTestContext();
+  try {
+    const syncReport = syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+    assert.equal(syncReport.quizzesFailed, 0);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(quizzesRes.status, 200);
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{
+        id: number;
+        slug: string;
+        totalQuestions: number;
+        examQuestionCount: number;
+        timeLimitSec: number;
+        chapters: Array<{ id: number }>;
+      }>;
+    };
+
+    const slugs = quizzesData.quizzes.map((q) => q.slug).sort();
+    assert.deepEqual(slugs, [
+      'int1313-ngan-hang-co-so-du-lieu-447-cau',
+      'trac-nghiem-co-so-du-lieu-100-cau',
+    ]);
+
+    const bank447 = quizzesData.quizzes.find(
+      (q) => q.slug === 'int1313-ngan-hang-co-so-du-lieu-447-cau'
+    )!;
+    assert.ok(bank447);
+    assert.equal(bank447.totalQuestions, 447);
+    assert.equal(bank447.examQuestionCount, 60);
+    assert.equal(bank447.timeLimitSec, 3600);
+    assert.equal(bank447.chapters.length, 9);
+
+    const qRows = ctx.db
+      .prepare(
+        `SELECT num, question_type AS questionType, stem_md AS stemMd,
+                options_json AS optionsJson, correct_option_ids_json AS correctOptionIdsJson
+         FROM questions WHERE quiz_id = ? AND is_active = 1 ORDER BY num ASC`
+      )
+      .all(bank447.id) as Array<{
+      num: number;
+      questionType: string;
+      stemMd: string;
+      optionsJson: string;
+      correctOptionIdsJson: string;
+    }>;
+    assert.equal(qRows.length, 447);
+
+    // 1. Trích toàn bộ URL /quiz-assets/co-so-du-lieu/int1313-447/... từ DB và kiểm tra HTTP 200 image/png
+    const assetUrls = new Set<string>();
+    for (const r of qRows) {
+      const combined =
+        r.stemMd +
+        '\n' +
+        (JSON.parse(r.optionsJson) as Array<{ textMd: string }>)
+          .map((o) => o.textMd)
+          .join('\n');
+      for (const m of combined.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
+        assert.ok(
+          m[1].startsWith('/quiz-assets/co-so-du-lieu/int1313-447/'),
+          `Unexpected asset prefix: ${m[1]}`
+        );
+        assetUrls.add(m[1]);
+      }
+    }
+    assert.equal(assetUrls.size, 150);
+
+    const urlList = Array.from(assetUrls);
+    for (let i = 0; i < urlList.length; i += 20) {
+      const chunk = urlList.slice(i, i + 20);
+      await Promise.all(
+        chunk.map(async (assetUrl) => {
+          const assetRes = await fetch(`${ctx.baseUrl}${assetUrl}`);
+          assert.equal(assetRes.status, 200, `Asset not served: ${assetUrl}`);
+          assert.equal(assetRes.headers.get('content-type'), 'image/png');
+          const buf = Buffer.from(await assetRes.arrayBuffer());
+          assert.ok(buf.length > 0);
+        })
+      );
+    }
+
+    // 2. Ảnh không tồn tại & path traversal không fallback HTML và phải trả 404
+    const missingAssetRes = await fetch(
+      `${ctx.baseUrl}/quiz-assets/does-not-exist.png`
+    );
+    assert.equal(missingAssetRes.status, 404);
+
+    const traversalRes = await fetch(
+      `${ctx.baseUrl}/quiz-assets/..%2F..%2Fpackage.json`
+    );
+    assert.equal(traversalRes.status, 404);
+
+    // 3. Kiểm tra dữ liệu các câu đặc biệt trong DB
+    const row274 = qRows.find((r) => r.num === 274)!;
+    assert.equal(row274.questionType, 'multiple');
+    assert.deepEqual(JSON.parse(row274.correctOptionIdsJson), ['opt_A', 'opt_B']);
+
+    const row180 = qRows.find((r) => r.num === 180)!;
+    assert.ok(row180.stemMd.includes('GPA < 2.0'));
+
+    const row268 = qRows.find((r) => r.num === 268)!;
+    assert.ok(row268.stemMd.includes('GPA < 2.0'));
+
+    const row60 = qRows.find((r) => r.num === 60)!;
+    assert.equal(row60.optionsJson.includes('.svg'), false);
+
+    const row149 = qRows.find((r) => r.num === 149)!;
+    assert.equal(/!\[[^\]]*\]\([^)]*De_A\.2\.c\.\.png\)/.test(row149.optionsJson), false);
+
+    // 4. Tạo session ôn tập (đảo phương án) và chấm câu hình ảnh (#149), multi-choice (#274) và câu mới gộp (#446, #447)
+    const sessionRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: bank447.id,
+        mode: 'practice',
+        shuffleQuestions: false,
+        shuffleOptions: true,
+      }),
+    });
+    assert.equal(sessionRes.status, 201);
+    const session = (await sessionRes.json()) as {
+      id: string;
+      questions: Array<{
+        questionId: number;
+        num: number;
+        options: Array<{ optionId: string; textMd: string }>;
+      }>;
+    };
+
+    const submitAndCheck = async (num: number, selectedOptionIds: string[]) => {
+      const q = session.questions.find((item) => item.num === num)!;
+      const res = await fetch(`${ctx.baseUrl}/api/sessions/${session.id}/answer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-guest-token': guestToken,
+        },
+        body: JSON.stringify({
+          questionId: q.questionId,
+          selectedOptionIds,
+        }),
+      });
+      return (await res.json()) as { isCorrect: boolean };
+    };
+
+    assert.equal((await submitAndCheck(274, ['opt_A'])).isCorrect, false);
+    assert.equal((await submitAndCheck(274, ['opt_A', 'opt_B'])).isCorrect, true);
+
+    const q149 = session.questions.find((q) => q.num === 149)!;
+    const q149Correct = q149.options.find((o) =>
+      o.textMd.includes('1765551395968_De_A.2.a.png')
+    )!;
+    assert.equal((await submitAndCheck(149, [q149Correct.optionId])).isCorrect, true);
+
+    assert.equal((await submitAndCheck(446, ['opt_B'])).isCorrect, true);
+    assert.equal((await submitAndCheck(447, ['opt_A'])).isCorrect, true);
+
+    // 5. Kiểm tra web/public/markdown.js render ảnh, chặn javascript: URL và fallback LaTeX
+    const markdownJsSrc = fs.readFileSync(
+      path.join(PROJECT_ROOT, 'web', 'public', 'markdown.js'),
+      'utf8'
+    );
+    const sandboxWindow: {
+      QuizMarkdown?: {
+        renderMarkdown: (md: string) => string;
+      };
+    } = {};
+    vm.runInNewContext(markdownJsSrc, { window: sandboxWindow });
+    assert.ok(sandboxWindow.QuizMarkdown);
+
+    const renderedImg = sandboxWindow.QuizMarkdown.renderMarkdown(
+      '![Sơ đồ](/quiz-assets/co-so-du-lieu/int1313-447/1766547755695_11-A.png)'
+    );
+    assert.match(
+      renderedImg,
+      /<img class="md-img" src="\/quiz-assets\/co-so-du-lieu\/int1313-447\/1766547755695_11-A\.png"/
+    );
+
+    const blockedXss = sandboxWindow.QuizMarkdown.renderMarkdown(
+      '![XSS](javascript:alert(1))'
+    );
+    assert.equal(blockedXss.includes('<img'), false);
+
+    const renderedMath = sandboxWindow.QuizMarkdown.renderMarkdown(
+      "$\\pi_{Name}(\\sigma_{Major<>'CS' \\land Dept='CS'}(STUDENT \\bowtie ENROLL \\bowtie COURSE))$"
+    );
+    assert.match(renderedMath, /π<sub>Name<\/sub>/);
+    assert.match(renderedMath, /σ/);
+    assert.match(renderedMath, /∧/);
+    assert.match(renderedMath, /⋈/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng hợp câu sai theo bộ đề và nền Sáng/Tối', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{
+        id: number;
+        slug: string;
+        wrongCount: number;
+        everWrongCount: number;
+      }>;
+    };
+    const int1313 = quizzesData.quizzes.find(
+      (q) => q.slug === 'int1313-ngan-hang-co-so-du-lieu-447-cau'
+    )!;
+    assert.ok(int1313);
+    assert.equal(int1313.wrongCount, 0);
+    assert.equal(int1313.everWrongCount, 0);
+
+    // 1. Chế độ practice_reveal trả sẵn đáp án + căn cứ và không đúp attempts khi submit
+    const revealRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: int1313.id,
+        mode: 'practice_reveal',
+        fromQuestion: 1,
+        toQuestion: 5,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+      }),
+    });
+    assert.equal(revealRes.status, 201);
+    const revealSession = (await revealRes.json()) as {
+      id: string;
+      mode: string;
+      totalQuestions: number;
+      questions: Array<{
+        questionId: number;
+        num: number;
+        correctOptionIds?: string[];
+        refMd?: string;
+        options: Array<{ optionId: string }>;
+      }>;
+    };
+    assert.equal(revealSession.mode, 'practice_reveal');
+    assert.equal(revealSession.totalQuestions, 5);
+    assert.ok(Array.isArray(revealSession.questions[0].correctOptionIds));
+    assert.ok((revealSession.questions[0].refMd || '').length > 0);
+
+    // Làm sai Câu 1 trong phiên practice_reveal
+    const q1 = revealSession.questions[0];
+    const q1WrongOpt = q1.options.find(
+      (o) => !q1.correctOptionIds!.includes(o.optionId)
+    )!;
+    const ans1Res = await fetch(
+      `${ctx.baseUrl}/api/sessions/${revealSession.id}/answer`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-guest-token': guestToken,
+        },
+        body: JSON.stringify({
+          questionId: q1.questionId,
+          selectedOptionIds: [q1WrongOpt.optionId],
+        }),
+      }
+    );
+    assert.equal(ans1Res.status, 200);
+    const ans1Data = (await ans1Res.json()) as {
+      isCorrect: boolean;
+      correctOptionIds: string[];
+      refMd: string;
+    };
+    assert.equal(ans1Data.isCorrect, false);
+    assert.deepEqual(ans1Data.correctOptionIds, q1.correctOptionIds);
+    assert.ok(ans1Data.refMd.length > 0);
+
+    await fetch(`${ctx.baseUrl}/api/sessions/${revealSession.id}/submit`, {
+      method: 'POST',
+      headers: { 'x-guest-token': guestToken },
+    });
+    const statQ1 = ctx.db
+      .prepare(
+        'SELECT attempts, wrong_count FROM user_question_stats WHERE question_id = ? LIMIT 1'
+      )
+      .get(q1.questionId) as { attempts: number; wrong_count: number };
+    assert.equal(statQ1.attempts, 1);
+    assert.equal(statQ1.wrong_count, 1);
+
+    // 2. Làm sai Câu 2 ở một phiên thứ 2 cùng bộ đề
+    const practice2Res = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: int1313.id,
+        mode: 'practice',
+        fromQuestion: 2,
+        toQuestion: 2,
+      }),
+    });
+    const practice2 = (await practice2Res.json()) as {
+      id: string;
+      questions: Array<{
+        questionId: number;
+        correctOptionIds: string[];
+        options: Array<{ optionId: string }>;
+      }>;
+    };
+    const q2 = practice2.questions[0];
+    const q2WrongOpt = q2.options.find(
+      (o) => !q2.correctOptionIds.includes(o.optionId)
+    )!;
+    await fetch(`${ctx.baseUrl}/api/sessions/${practice2.id}/answer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        questionId: q2.questionId,
+        selectedOptionIds: [q2WrongOpt.optionId],
+      }),
+    });
+
+    const after2Quizzes = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      quizzes: Array<{ id: number; wrongCount: number; everWrongCount: number }>;
+    };
+    const statsAfter2 = after2Quizzes.quizzes.find((q) => q.id === int1313.id)!;
+    assert.equal(statsAfter2.wrongCount, 2);
+    assert.equal(statsAfter2.everWrongCount, 2);
+
+    // 3. Ôn tập các câu sai cùng bộ đề gom đủ cả Câu 1 & Câu 2
+    const wrongCurRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: int1313.id,
+        mode: 'wrong_review',
+        wrongScope: 'current',
+        shuffleQuestions: false,
+      }),
+    });
+    assert.equal(wrongCurRes.status, 201);
+    const wrongCurSession = (await wrongCurRes.json()) as {
+      id: string;
+      totalQuestions: number;
+      questions: Array<{
+        questionId: number;
+        correctOptionIds: string[];
+      }>;
+    };
+    assert.equal(wrongCurSession.totalQuestions, 2);
+
+    // Trả lời đúng lại Câu 1 -> current giảm còn 1, all_history vẫn giữ đủ 2 câu
+    const wrongQ1 = wrongCurSession.questions.find(
+      (q) => q.questionId === q1.questionId
+    )!;
+    await fetch(`${ctx.baseUrl}/api/sessions/${wrongCurSession.id}/answer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        questionId: wrongQ1.questionId,
+        selectedOptionIds: wrongQ1.correctOptionIds,
+      }),
+    });
+
+    const afterFixQuizzes = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as {
+      quizzes: Array<{ id: number; wrongCount: number; everWrongCount: number }>;
+    };
+    const statsAfterFix = afterFixQuizzes.quizzes.find(
+      (q) => q.id === int1313.id
+    )!;
+    assert.equal(statsAfterFix.wrongCount, 1);
+    assert.equal(statsAfterFix.everWrongCount, 2);
+
+    const curOnlyRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: int1313.id,
+        mode: 'wrong_review',
+        wrongScope: 'current',
+      }),
+    });
+    const curOnly = (await curOnlyRes.json()) as { totalQuestions: number };
+    assert.equal(curOnly.totalQuestions, 1);
+
+    const allHistRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: int1313.id,
+        mode: 'wrong_review',
+        wrongScope: 'all_history',
+      }),
+    });
+    const allHist = (await allHistRes.json()) as { totalQuestions: number };
+    assert.equal(allHist.totalQuestions, 2);
+
+    // 4. Smoke test giao diện Sáng/Tối
+    const html = await (await fetch(`${ctx.baseUrl}/`)).text();
+    assert.match(html, /id="navThemeBtn"/);
+    assert.match(html, /data-theme/);
+    const css = await (await fetch(`${ctx.baseUrl}/styles.css`)).text();
+    assert.match(css, /:root\[data-theme="dark"\]/);
   } finally {
     await ctx.cleanup();
   }

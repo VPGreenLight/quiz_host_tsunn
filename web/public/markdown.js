@@ -39,6 +39,11 @@
       [/\\rightarrow|\\to/g, '→'],
       [/\\Rightarrow/g, '⇒'],
       [/\\leftrightarrow/g, '↔'],
+      [/\\bowtie/g, '⋈'],
+      [/\\land/g, '∧'],
+      [/\\lor/g, '∨'],
+      [/\\ne(?![a-z])/g, '≠'],
+      [/\\_/g, '_'],
       [/\\sum/g, '∑'],
       [/\\prod/g, '∏'],
       [/\\sqrt\{([^}]+)\}/g, '√($1)'],
@@ -71,7 +76,7 @@
       : `<span class="math-inline">${html}</span>`;
   }
 
-  function formatInline(text, codeTokens, mathTokens) {
+  function formatInline(text, codeTokens, mathTokens, imgTokens) {
     let s = escapeHtml(text);
 
     // Bold & italic
@@ -82,6 +87,8 @@
     s = s.replace(/\u0001MATH(\d+)\u0001/g, (_, idx) => mathTokens[Number(idx)] || '');
     // Restore inline code tokens
     s = s.replace(/\u0001CODE(\d+)\u0001/g, (_, idx) => codeTokens[Number(idx)] || '');
+    // Restore image tokens
+    s = s.replace(/\u0001IMG(\d+)\u0001/g, (_, idx) => (imgTokens && imgTokens[Number(idx)]) || '');
     return s;
   }
 
@@ -92,6 +99,7 @@
     const blockTokens = [];
     const codeTokens = [];
     const mathTokens = [];
+    const imgTokens = [];
 
     // 1. Protect fenced code blocks first
     src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
@@ -112,6 +120,25 @@
       const idx = codeTokens.length;
       codeTokens.push(`<code class="inline-code">${escapeHtml(code)}</code>`);
       return `\u0001CODE${idx}\u0001`;
+    });
+
+    // 2b. Protect Markdown images ![alt](url) with strict URL allowlist
+    src = src.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => {
+      const trimmedUrl = url.trim();
+      const isSafeUrl =
+        (trimmedUrl.startsWith('/') && !trimmedUrl.startsWith('//')) ||
+        trimmedUrl.startsWith('./') ||
+        /^https?:\/\//i.test(trimmedUrl);
+      if (!isSafeUrl) {
+        return full;
+      }
+      const idx = imgTokens.length;
+      imgTokens.push(
+        `<img class="md-img" src="${escapeHtml(trimmedUrl)}" alt="${escapeHtml(
+          alt.trim()
+        )}" loading="lazy" decoding="async" />`
+      );
+      return `\u0001IMG${idx}\u0001`;
     });
 
     // 3. Protect display math $$...$$
@@ -160,7 +187,7 @@
             .replace(/^\|/, '')
             .replace(/\|$/, '')
             .split('|')
-            .map((c) => formatInline(c.trim(), codeTokens, mathTokens));
+            .map((c) => formatInline(c.trim(), codeTokens, mathTokens, imgTokens));
 
         const headers = parseRow(trimmed);
         i += 2;
@@ -187,7 +214,8 @@
             `<li>${formatInline(
               lines[i].replace(/^\s*[-*]\s+/, ''),
               codeTokens,
-              mathTokens
+              mathTokens,
+              imgTokens
             )}</li>`
           );
           i += 1;
@@ -204,7 +232,7 @@
         !/^\u0001BLOCK\d+\u0001$/.test(lines[i].trim()) &&
         !/^\s*[-*]\s+/.test(lines[i])
       ) {
-        paraLines.push(formatInline(lines[i].trim(), codeTokens, mathTokens));
+        paraLines.push(formatInline(lines[i].trim(), codeTokens, mathTokens, imgTokens));
         i += 1;
       }
       out.push(`<p>${paraLines.join('<br>')}</p>`);
