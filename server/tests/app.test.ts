@@ -136,10 +136,10 @@ test('Sync Service: đồng bộ 100% kho quiz_doc thực tế không lỗi và 
   try {
     const first = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
     assert.equal(first.subjectsTotal, 5);
-    assert.ok(first.quizzesProcessed >= 14);
+    assert.ok(first.quizzesProcessed >= 7);
     assert.equal(first.quizzesCreated, first.quizzesProcessed);
     assert.equal(first.quizzesFailed, 0);
-    assert.ok(first.questionsTotal >= 1666);
+    assert.ok(first.questionsTotal >= 1950);
 
     // Lần 2 không đổi -> unchanged toàn bộ
     const second = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
@@ -165,13 +165,38 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     };
     const lsd = subjData.subjects.find((s) => s.slug === 'lich-su-dang');
     assert.ok(lsd);
-    assert.equal(lsd.questionCount, 1070);
+    assert.equal(lsd.questionCount, 983);
 
     const linuxSubj = subjData.subjects.find(
       (s) => s.slug === 'he-dieu-hanh-win-linux'
     );
     assert.ok(linuxSubj);
-    assert.ok(linuxSubj.questionCount >= 596);
+    assert.equal(linuxSubj.questionCount, 420);
+
+    const linuxQuizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/he-dieu-hanh-win-linux/quizzes`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(linuxQuizzesRes.status, 200);
+    const linuxQuizzesData = (await linuxQuizzesRes.json()) as {
+      quizzes: Array<{
+        slug: string;
+        totalQuestions: number;
+        chapters: Array<{ id: number }>;
+      }>;
+    };
+    assert.deepEqual(
+      linuxQuizzesData.quizzes.map((q) => q.slug).sort(),
+      [
+        'he-dieu-hanh-window-linux-nhom-c101-45-cau',
+        'he-dieu-hanh-windows-linux-ngan-hang-chuong-1-8',
+      ]
+    );
+    const osBank = linuxQuizzesData.quizzes.find(
+      (q) => q.slug === 'he-dieu-hanh-windows-linux-ngan-hang-chuong-1-8'
+    )!;
+    assert.equal(osBank.totalQuestions, 375);
+    assert.equal(osBank.chapters.length, 8);
 
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
@@ -180,6 +205,14 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number; slug: string; totalQuestions: number }>;
     };
+    assert.deepEqual(
+      quizzesData.quizzes.map((q) => q.slug).sort(),
+      [
+        '270-cau-lich-su-dang-chuan',
+        'lich-su-dang-ngan-hang-chuong-1-3',
+        'lms',
+      ]
+    );
     const q270 = quizzesData.quizzes.find((q) =>
       q.slug.includes('270-cau-lich-su-dang')
     );
@@ -486,7 +519,7 @@ Lệnh nào dùng để lọc kết quả sau khi GROUP BY?
   }
 });
 
-test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion–toQuestion) và đáp án Chương 1/2 đã chuẩn hóa', async () => {
+test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion–toQuestion) và đáp án Chương 1–3 đã chuẩn hóa', async () => {
   const ctx = await startTestContext();
   try {
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
@@ -498,12 +531,21 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
       { headers: { 'x-guest-token': guestToken } }
     );
     const quizzesData = (await quizzesRes.json()) as {
-      quizzes: Array<{ id: number; slug: string }>;
+      quizzes: Array<{
+        id: number;
+        slug: string;
+        totalQuestions: number;
+        chapters: Array<{ id: number }>;
+      }>;
     };
-    const ch1 = quizzesData.quizzes.find((q) => q.slug.includes('chuong-1'));
-    assert.ok(ch1);
+    const lsdBank = quizzesData.quizzes.find(
+      (q) => q.slug === 'lich-su-dang-ngan-hang-chuong-1-3'
+    );
+    assert.ok(lsdBank);
+    assert.equal(lsdBank.totalQuestions, 614);
+    assert.equal(lsdBank.chapters.length, 3);
 
-    // Tạo phiên Ôn tập từ câu 107 đến câu 120 (14 câu)
+    // Tạo phiên Ôn tập từ câu 27 đến câu 44 (18 câu)
     const sessionRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
       method: 'POST',
       headers: {
@@ -511,10 +553,10 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
         'x-guest-token': guestToken,
       },
       body: JSON.stringify({
-        quizId: ch1.id,
+        quizId: lsdBank.id,
         mode: 'practice',
-        fromQuestion: 107,
-        toQuestion: 120,
+        fromQuestion: 27,
+        toQuestion: 44,
         shuffleQuestions: false,
         shuffleOptions: false,
       }),
@@ -529,27 +571,59 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
       }>;
     };
 
-    assert.equal(session.totalQuestions, 14);
-    assert.equal(session.questions[0].num, 107);
-    assert.equal(session.questions[13].num, 120);
+    assert.equal(session.totalQuestions, 18);
+    assert.equal(session.questions[0].num, 27);
+    assert.equal(session.questions[17].num, 44);
 
     // Practice trả sẵn correctOptionIds để UI highlight 0ms
-    const q107 = session.questions.find((q) => q.num === 107)!;
-    assert.deepEqual(q107.correctOptionIds, ['opt_A']);
-    const q112 = session.questions.find((q) => q.num === 112)!;
+    const q27 = session.questions.find((q) => q.num === 27)!;
+    assert.deepEqual(q27.correctOptionIds, ['opt_A']);
+    const q36 = session.questions.find((q) => q.num === 36)!;
     assert.equal(
-      q112.options.find((o) => o.optionId === 'opt_C')?.textMd,
+      q36.options.find((o) => o.optionId === 'opt_C')?.textMd,
       '11/1929'
     );
-    const q113 = session.questions.find((q) => q.num === 113)!;
+    const q37 = session.questions.find((q) => q.num === 37)!;
     assert.equal(
-      q113.options.find((o) => o.optionId === 'opt_B')?.textMd,
+      q37.options.find((o) => o.optionId === 'opt_B')?.textMd,
       '9/1929'
     );
-    const q117 = session.questions.find((q) => q.num === 117)!;
-    assert.deepEqual(q117.correctOptionIds, ['opt_B']);
-    const q120 = session.questions.find((q) => q.num === 120)!;
-    assert.deepEqual(q120.correctOptionIds, ['opt_A']);
+    const q41 = session.questions.find((q) => q.num === 41)!;
+    assert.deepEqual(q41.correctOptionIds, ['opt_B']);
+    const q44 = session.questions.find((q) => q.num === 44)!;
+    assert.deepEqual(q44.correctOptionIds, ['opt_A']);
+
+    // Kiểm tra câu xung đột ở Chương 3 (câu #511) đã chuẩn hóa đáp án D
+    const ch3SessionRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        quizId: lsdBank.id,
+        mode: 'practice',
+        fromQuestion: 511,
+        toQuestion: 511,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+      }),
+    });
+    assert.equal(ch3SessionRes.status, 201);
+    const ch3Session = (await ch3SessionRes.json()) as {
+      questions: Array<{
+        num: number;
+        correctOptionIds?: string[];
+        options: Array<{ optionId: string; textMd: string }>;
+      }>;
+    };
+    const q511 = ch3Session.questions[0];
+    assert.equal(q511.num, 511);
+    assert.deepEqual(q511.correctOptionIds, ['opt_D']);
+    assert.match(
+      q511.options.find((o) => o.optionId === 'opt_D')?.textMd || '',
+      /Sinh ra nhiều hiện tượng tiêu cực trong xã hội/
+    );
   } finally {
     await ctx.cleanup();
   }

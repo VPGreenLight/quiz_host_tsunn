@@ -1,6 +1,6 @@
-# Tổng hợp 100 câu hỏi trắc nghiệm LMS — Lịch sử Đảng CSVN
+# Tổng hợp 99 câu hỏi trắc nghiệm LMS — Lịch sử Đảng CSVN
 
-> **Ghi chú:** Tài liệu được chuyển đổi đầy đủ từ 34 trang (100 ảnh câu hỏi) trong `lms.pdf`, giữ nguyên các phần theo từng lượt đánh số lại từ `Câu 1` trong file gốc. Trong toàn bộ 100 ảnh nguồn, phương án được chọn làm đáp án là **A**.
+> **Ghi chú:** Tài liệu được chuyển đổi từ 34 trang trong `lms.pdf` (đã loại bỏ 1 câu trùng lặp hoàn toàn ở Phần 4, còn 99 câu), giữ nguyên các phần theo từng lượt đánh số lại từ `Câu 1` trong file gốc. Trong toàn bộ nguồn, phương án được chọn làm đáp án là **A**.
 
 ---
 
@@ -236,7 +236,7 @@ Hình thức đấu tranh chủ yếu trong phong trào vận động dân chủ
 
 ---
 
-## Phần 4 (10 câu: #21 – #30)
+## Phần 4 (9 câu: #21 – #30, đã bỏ 1 câu trùng #16)
 
 ### Câu 1 (#21)
 
@@ -281,17 +281,6 @@ Trong chỉ thị "Nhật-Pháp bắn nhau và hành động của chúng ta", T
 - D. Thực dân Pháp và phát xít Nhật
 
 > **Đáp án chính xác:** **A.** Phát xít Nhật
-
-### Câu 5 (#25)
-
-Chủ trương chuyển hướng chỉ đạo chiến lược cách mạng của Đảng được bắt đầu từ Hội nghị Trung ương nào?
-
-- **A. Hội nghị Ban chấp hành Trung ương lần thứ 6 (11/1939)**
-- B. Hội nghị Ban chấp hành Trung ương lần thứ 7 (11/1940)
-- C. Hội nghị Ban chấp hành Trung ương lần thứ 8 (5/1941)
-- D. Hội nghị Ban chấp hành Trung ương lần thứ 2 (7/1936)
-
-> **Đáp án chính xác:** **A.** Hội nghị Ban chấp hành Trung ương lần thứ 6 (11/1939)
 
 ### Câu 6 (#26)
 
