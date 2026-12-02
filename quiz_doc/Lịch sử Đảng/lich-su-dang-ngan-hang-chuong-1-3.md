@@ -8,7 +8,7 @@ time_limit_minutes: 60
 
 > **Nguồn hợp nhất:** Gộp và lọc trùng từ 3 bộ đề gốc Chương 1 (256 câu), Chương 2 (304 câu) và Chương 3 (140 câu) còn **614 câu** sạch chia theo 3 chương.
 >
-> **Ghi chú biên tập:** Đã loại bỏ toàn bộ câu trùng lặp nội bộ và trùng ranh giới giữa các chương, giữ lại các cặp đồng đề nhưng khác phương án đúng (*Bình Giã / An Lão*; *Cách mạng KH-KT / Khủng hoảng Liên Xô & Đông Âu*), và chuẩn hóa câu xung đột ở Chương 3 (*Sinh ra nhiều hiện tượng tiêu cực trong xã hội*).
+> **Ghi chú biên tập:** Đã loại bỏ toàn bộ câu trùng lặp nội bộ và trùng ranh giới giữa các chương, giữ lại các cặp đồng đề nhưng khác phương án đúng (*Bình Giã / An Lão*; *Cách mạng KH-KT / Khủng hoảng Liên Xô & Đông Âu*), đồng thời cập nhật đáp án chuẩn theo bản chỉnh sửa mới nhất (Câu 511 → **A**, Câu 519 → **C**).
 
 ---
 
@@ -5634,12 +5634,12 @@ Chủ trương thúc đẩy bình thường hóa quan hệ Việt - Trung, quan 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào rất khó đẩy lùi và vẫn còn kéo dài đến nay?
 
-- A. Không tạo được động lực phát triển
+- **A. Không tạo được động lực phát triển**
 - B. Không thúc đẩy sản xuất
 - C. Làm giảm năng suất, chất lượng, hiệu quả
-- **D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội**
+- D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **D.** Sinh ra nhiều hiện tượng tiêu cực trong xã hội
+> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
 
 ### Câu 512
 
@@ -5722,12 +5722,12 @@ Trong các quan điểm xây dựng hệ thống chính trị trong thời kỳ 
 
 Cơ chế quản lý tập trung quan liêu, bao cấp thực hiện trong giai đoạn trước đổi mới đã gây ra những tác hại sau đây. Tác hại nào lớn nhất?
 
-- **A. Không tạo được động lực phát triển**
+- A. Không tạo được động lực phát triển
 - B. Không thúc đẩy sản xuất
-- C. Làm giảm năng suất, chất lượng, hiệu quả
+- **C. Làm giảm năng suất, chất lượng, hiệu quả**
 - D. Sinh ra nhiều hiện tượng tiêu cực trong xã hội
 
-> **Đáp án đúng:** **A.** Không tạo được động lực phát triển
+> **Đáp án đúng:** **C.** Làm giảm năng suất, chất lượng, hiệu quả
 
 ### Câu 520
 

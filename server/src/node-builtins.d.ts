@@ -224,3 +224,16 @@ declare module 'node:test' {
   ): void;
   export default test;
 }
+
+declare module 'node:vm' {
+  export function runInNewContext(
+    code: string,
+    contextObject?: Record<string, unknown>,
+    options?: string | Record<string, unknown>
+  ): unknown;
+
+  const vmDefault: {
+    runInNewContext: typeof runInNewContext;
+  };
+  export default vmDefault;
+}

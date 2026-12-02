@@ -593,7 +593,7 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
     const q44 = session.questions.find((q) => q.num === 44)!;
     assert.deepEqual(q44.correctOptionIds, ['opt_A']);
 
-    // Kiểm tra câu xung đột ở Chương 3 (câu #511) đã chuẩn hóa đáp án D
+    // Kiểm tra 2 câu Chương 3 (#511 và #519) đã đồng bộ đáp án mới (A và C)
     const ch3SessionRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
       method: 'POST',
       headers: {
@@ -604,7 +604,7 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
         quizId: lsdBank.id,
         mode: 'practice',
         fromQuestion: 511,
-        toQuestion: 511,
+        toQuestion: 519,
         shuffleQuestions: false,
         shuffleOptions: false,
       }),
@@ -617,12 +617,17 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
         options: Array<{ optionId: string; textMd: string }>;
       }>;
     };
-    const q511 = ch3Session.questions[0];
-    assert.equal(q511.num, 511);
-    assert.deepEqual(q511.correctOptionIds, ['opt_D']);
+    const q511 = ch3Session.questions.find((q) => q.num === 511)!;
+    assert.deepEqual(q511.correctOptionIds, ['opt_A']);
     assert.match(
-      q511.options.find((o) => o.optionId === 'opt_D')?.textMd || '',
-      /Sinh ra nhiều hiện tượng tiêu cực trong xã hội/
+      q511.options.find((o) => o.optionId === 'opt_A')?.textMd || '',
+      /Không tạo được động lực phát triển/
+    );
+    const q519 = ch3Session.questions.find((q) => q.num === 519)!;
+    assert.deepEqual(q519.correctOptionIds, ['opt_C']);
+    assert.match(
+      q519.options.find((o) => o.optionId === 'opt_C')?.textMd || '',
+      /Làm giảm năng suất, chất lượng, hiệu quả/
     );
   } finally {
     await ctx.cleanup();
