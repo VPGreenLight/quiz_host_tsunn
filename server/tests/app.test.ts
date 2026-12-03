@@ -770,41 +770,41 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
   }
 });
 
-test('Morning Check-in 6h sáng: phân loại chính xác Trước / Đúng lúc / Sau 6h sáng theo giờ VN', () => {
-  const beforeEarly = evaluateMorningCheckin('2026-12-01T05:30:00+07:00');
+test('Morning Check-in 8h sáng: phân loại chính xác Trước / Đúng lúc / Sau 8h sáng theo giờ VN', () => {
+  const beforeEarly = evaluateMorningCheckin('2026-12-01T07:30:00+07:00');
   assert.equal(beforeEarly.status, 'before');
   assert.equal(beforeEarly.checkinDate, '2026-12-01');
-  assert.equal(beforeEarly.localTime, '05:30:00');
+  assert.equal(beforeEarly.localTime, '07:30:00');
   assert.equal(beforeEarly.deltaSeconds, -1800);
-  assert.equal(beforeEarly.statusLabel, 'Trước 6h sáng');
+  assert.equal(beforeEarly.statusLabel, 'Trước 8h sáng');
   assert.equal(beforeEarly.deltaLabel, 'Sớm 30 phút');
 
-  const beforeBoundary = evaluateMorningCheckin('2026-12-01T05:59:59+07:00');
+  const beforeBoundary = evaluateMorningCheckin('2026-12-01T07:59:59+07:00');
   assert.equal(beforeBoundary.status, 'before');
   assert.equal(beforeBoundary.deltaSeconds, -1);
   assert.equal(beforeBoundary.deltaLabel, 'Sớm 1 giây');
 
-  const exactSix = evaluateMorningCheckin('2026-12-01T06:00:00+07:00');
-  assert.equal(exactSix.status, 'on_time');
-  assert.equal(exactSix.deltaSeconds, 0);
-  assert.equal(exactSix.statusLabel, 'Đúng lúc 6h sáng');
-  assert.equal(exactSix.deltaLabel, 'Chuẩn 06:00');
+  const exactEight = evaluateMorningCheckin('2026-12-01T08:00:00+07:00');
+  assert.equal(exactEight.status, 'on_time');
+  assert.equal(exactEight.deltaSeconds, 0);
+  assert.equal(exactEight.statusLabel, 'Đúng lúc 8h sáng');
+  assert.equal(exactEight.deltaLabel, 'Chuẩn 08:00');
 
-  const onTimeEnd = evaluateMorningCheckin('2026-12-01T06:05:00+07:00');
+  const onTimeEnd = evaluateMorningCheckin('2026-12-01T08:05:00+07:00');
   assert.equal(onTimeEnd.status, 'on_time');
   assert.equal(onTimeEnd.deltaSeconds, 300);
-  assert.equal(onTimeEnd.deltaLabel, 'Đúng khung 06:00–06:05');
+  assert.equal(onTimeEnd.deltaLabel, 'Đúng khung 08:00–08:05');
 
-  const justAfter = evaluateMorningCheckin('2026-12-01T06:05:01+07:00');
+  const justAfter = evaluateMorningCheckin('2026-12-01T08:05:01+07:00');
   assert.equal(justAfter.status, 'after');
   assert.equal(justAfter.deltaSeconds, 301);
-  assert.equal(justAfter.statusLabel, 'Sau 6h sáng');
-  assert.equal(justAfter.deltaLabel, 'Sau 6h sáng 5 phút');
+  assert.equal(justAfter.statusLabel, 'Sau 8h sáng');
+  assert.equal(justAfter.deltaLabel, 'Sau 8h sáng 5 phút');
 
-  const lateMorning = evaluateMorningCheckin('2026-12-01T08:15:00+07:00');
+  const lateMorning = evaluateMorningCheckin('2026-12-01T10:15:00+07:00');
   assert.equal(lateMorning.status, 'after');
   assert.equal(lateMorning.deltaSeconds, 8100);
-  assert.equal(lateMorning.deltaLabel, 'Sau 6h sáng 2 giờ 15 phút');
+  assert.equal(lateMorning.deltaLabel, 'Sau 8h sáng 2 giờ 15 phút');
 });
 
 test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy sớm (streak) và bộ lọc', () => {
@@ -820,38 +820,38 @@ test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy s
       id: number;
     };
 
-    // Ngày 28/11: Sau 6h -> chưa đạt chuỗi
+    // Ngày 28/11: Sau 8h -> chưa đạt chuỗi
     createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 2,
-      startedAt: new Date('2026-11-28T07:10:00+07:00'),
+      startedAt: new Date('2026-11-28T09:10:00+07:00'),
     });
-    // Ngày 29/11: Trước 6h -> streak 1
+    // Ngày 29/11: Trước 8h -> streak 1
     createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 2,
-      startedAt: new Date('2026-11-29T05:45:00+07:00'),
+      startedAt: new Date('2026-11-29T07:45:00+07:00'),
     });
-    // Ngày 30/11: Đúng lúc 6h -> streak 2
+    // Ngày 30/11: Đúng lúc 8h -> streak 2
     createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 2,
-      startedAt: new Date('2026-11-30T06:03:00+07:00'),
+      startedAt: new Date('2026-11-30T08:03:00+07:00'),
     });
-    // Ngày 01/12 lượt 1: Trước 6h -> streak 3 (giữ thành tích trong ngày)
+    // Ngày 01/12 lượt 1: Trước 8h -> streak 3 (giữ thành tích trong ngày)
     const firstDec = createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 2,
-      startedAt: new Date('2026-12-01T05:50:00+07:00'),
+      startedAt: new Date('2026-12-01T07:50:00+07:00'),
     });
     assert.equal(firstDec.checkin.isFirstOfDay, true);
     assert.equal(firstDec.checkin.status, 'before');
 
-    // Ngày 01/12 lượt 2 (chiều): Sau 6h -> isFirstOfDay = false, không làm mất thành tích sáng 01/12
+    // Ngày 01/12 lượt 2 (chiều): Sau 8h -> isFirstOfDay = false, không làm mất thành tích sáng 01/12
     const secondDec = createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'exam',
@@ -865,6 +865,7 @@ test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy s
       now: new Date('2026-12-01T15:00:00+07:00'),
     });
     assert.equal(summaryDec1.todayDate, '2026-12-01');
+    assert.equal(summaryDec1.targetTime, '08:00');
     assert.equal(summaryDec1.todayCheckin?.status, 'before');
     assert.equal(summaryDec1.streak.current, 3);
     assert.equal(summaryDec1.streak.best, 3);
@@ -878,7 +879,7 @@ test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy s
 
     // Sang 02/12 chưa check-in vẫn giữ chuỗi 3 từ hôm qua
     const summaryDec2Morning = getMorningCheckinSummary(db, userId, {
-      now: new Date('2026-12-02T05:55:00+07:00'),
+      now: new Date('2026-12-02T07:55:00+07:00'),
     });
     assert.equal(summaryDec2Morning.todayCheckin, null);
     assert.equal(summaryDec2Morning.streak.current, 3);
@@ -898,15 +899,15 @@ test('Morning Check-in Service: ghi nhận lượt đầu ngày, chuỗi dậy s
     assert.equal(beforeOnlySummary.logs.length, 2);
     assert.ok(beforeOnlySummary.logs.every((l) => l.status === 'before'));
 
-    // Nếu 02/12 lượt đầu làm bài sau 6h -> current streak về 0, best vẫn là 3
+    // Nếu 02/12 lượt đầu làm bài sau 8h -> current streak về 0, best vẫn là 3
     createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 2,
-      startedAt: new Date('2026-12-02T07:00:00+07:00'),
+      startedAt: new Date('2026-12-02T09:00:00+07:00'),
     });
     const summaryDec2Broken = getMorningCheckinSummary(db, userId, {
-      now: new Date('2026-12-02T07:05:00+07:00'),
+      now: new Date('2026-12-02T09:05:00+07:00'),
     });
     assert.equal(summaryDec2Broken.streak.current, 0);
     assert.equal(summaryDec2Broken.streak.best, 3);
@@ -1026,7 +1027,7 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
   }
 });
 
-test('Morning Check-in Manual Button: ấn nút điểm danh trước khi làm bài giữ nguyên thành tích trước 6h', () => {
+test('Morning Check-in Manual Button: ấn nút điểm danh trước khi làm bài giữ nguyên thành tích trước 8h', () => {
   const db = createDatabase(':memory:');
   try {
     syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
@@ -1039,11 +1040,11 @@ test('Morning Check-in Manual Button: ấn nút điểm danh trước khi làm b
       id: number;
     };
 
-    // 1. Người học ấn nút check-in lúc 05:55 trước khi ngồi làm đề dài 50 câu
+    // 1. Người học ấn nút check-in lúc 07:55 trước khi ngồi làm đề dài 50 câu
     const firstClick = recordManualCheckin(
       db,
       userId,
-      new Date('2026-12-01T05:55:00+07:00')
+      new Date('2026-12-01T07:55:00+07:00')
     );
     assert.equal(firstClick.created, true);
     assert.equal(firstClick.alreadyCheckedIn, false);
@@ -1057,25 +1058,25 @@ test('Morning Check-in Manual Button: ấn nút điểm danh trước khi làm b
     const secondClick = recordManualCheckin(
       db,
       userId,
-      new Date('2026-12-01T06:02:00+07:00')
+      new Date('2026-12-01T08:02:00+07:00')
     );
     assert.equal(secondClick.created, false);
     assert.equal(secondClick.alreadyCheckedIn, true);
-    assert.equal(secondClick.checkin.localTime, '05:55:00');
+    assert.equal(secondClick.checkin.localTime, '07:55:00');
     assert.equal(secondClick.summary.stats.totalLogs, 1);
 
-    // 3. Làm đề lúc 06:10 -> không ghi đè thành tích trước 6h từ nút check-in
+    // 3. Làm đề lúc 08:10 -> không ghi đè thành tích trước 8h từ nút check-in
     const lateSession = createSession(db, userId, {
       quizId: quizRow.id,
       mode: 'practice',
       limit: 3,
-      startedAt: new Date('2026-12-01T06:10:00+07:00'),
+      startedAt: new Date('2026-12-01T08:10:00+07:00'),
     });
     assert.equal(lateSession.checkin.isFirstOfDay, false);
     assert.equal(lateSession.checkin.status, 'after');
 
     const summary = getMorningCheckinSummary(db, userId, {
-      now: new Date('2026-12-01T06:30:00+07:00'),
+      now: new Date('2026-12-01T08:30:00+07:00'),
     });
     assert.equal(summary.todayCheckin?.status, 'before');
     assert.equal(summary.todayCheckin?.source, 'manual');

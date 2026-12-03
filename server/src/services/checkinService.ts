@@ -10,8 +10,14 @@ import type {
 
 export const CHECKIN_TIMEZONE =
   process.env.CHECKIN_TIMEZONE || 'Asia/Ho_Chi_Minh';
-export const CHECKIN_TARGET_HOUR = 6;
+export const CHECKIN_TARGET_HOUR = 8;
 export const CHECKIN_ON_TIME_WINDOW_MINUTES = 5;
+
+const TARGET_HOUR_PAD = String(CHECKIN_TARGET_HOUR).padStart(2, '0');
+const ON_TIME_END_PAD = String(CHECKIN_ON_TIME_WINDOW_MINUTES).padStart(2, '0');
+const TARGET_TIME_STR = `${TARGET_HOUR_PAD}:00`;
+const ON_TIME_WINDOW_STR = `${TARGET_HOUR_PAD}:00–${TARGET_HOUR_PAD}:${ON_TIME_END_PAD}`;
+const TARGET_HOUR_VI = `${CHECKIN_TARGET_HOUR}h`;
 
 const TARGET_SECONDS_OF_DAY = CHECKIN_TARGET_HOUR * 3600;
 const ON_TIME_END_SECONDS_OF_DAY =
@@ -43,7 +49,7 @@ const CHECKIN_ROW_SELECT = `
     COALESCE(
       s.name,
       CASE
-        WHEN mc.mode = 'manual' THEN 'Điểm danh 6h sáng'
+        WHEN mc.mode = 'manual' THEN 'Điểm danh ${TARGET_HOUR_VI} sáng'
         ELSE 'Môn học đã xóa'
       END
     ) AS subjectName,
@@ -120,9 +126,9 @@ export function formatVietnameseDuration(totalSeconds: number): string {
 }
 
 function getStatusLabel(status: CheckinStatus): string {
-  if (status === 'before') return 'Trước 6h sáng';
-  if (status === 'on_time') return 'Đúng lúc 6h sáng';
-  return 'Sau 6h sáng';
+  if (status === 'before') return `Trước ${TARGET_HOUR_VI} sáng`;
+  if (status === 'on_time') return `Đúng lúc ${TARGET_HOUR_VI} sáng`;
+  return `Sau ${TARGET_HOUR_VI} sáng`;
 }
 
 function getDeltaLabel(status: CheckinStatus, deltaSeconds: number): string {
@@ -131,10 +137,10 @@ function getDeltaLabel(status: CheckinStatus, deltaSeconds: number): string {
   }
   if (status === 'on_time') {
     return deltaSeconds === 0
-      ? 'Chuẩn 06:00'
-      : `Đúng khung 06:00–06:0${CHECKIN_ON_TIME_WINDOW_MINUTES}`;
+      ? `Chuẩn ${TARGET_TIME_STR}`
+      : `Đúng khung ${ON_TIME_WINDOW_STR}`;
   }
-  return `Sau 6h sáng ${formatVietnameseDuration(Math.max(1, deltaSeconds))}`;
+  return `Sau ${TARGET_HOUR_VI} sáng ${formatVietnameseDuration(Math.max(1, deltaSeconds))}`;
 }
 
 export function evaluateMorningCheckin(
@@ -264,23 +270,23 @@ function buildEncouragementMessage(
     if (todayCheckin.status === 'before') {
       return currentStreak > 1
         ? `Tuyệt vời! Hôm nay bạn check-in lúc ${timeShort} (${todayCheckin.deltaLabel}) — giữ vững chuỗi ${currentStreak} ngày dậy sớm liên tiếp!`
-        : `Tuyệt vời! Bạn đã dậy học trước 6h sáng lúc ${timeShort} (${todayCheckin.deltaLabel}). Khởi đầu ngày mới rất năng suất!`;
+        : `Tuyệt vời! Bạn đã dậy học trước ${TARGET_HOUR_VI} sáng lúc ${timeShort} (${todayCheckin.deltaLabel}). Khởi đầu ngày mới rất năng suất!`;
     }
     if (todayCheckin.status === 'on_time') {
       return currentStreak > 1
-        ? `Chuẩn giờ vàng 6h sáng! Bạn check-in lúc ${timeShort}, nối dài chuỗi ${currentStreak} ngày dậy sớm!`
-        : `Chuẩn giờ vàng! Bạn đã check-in đúng lúc 6h sáng (${timeShort}). Tiếp tục phát huy nhé!`;
+        ? `Chuẩn giờ vàng ${TARGET_HOUR_VI} sáng! Bạn check-in lúc ${timeShort}, nối dài chuỗi ${currentStreak} ngày dậy sớm!`
+        : `Chuẩn giờ vàng! Bạn đã check-in đúng lúc ${TARGET_HOUR_VI} sáng (${timeShort}). Tiếp tục phát huy nhé!`;
     }
-    return `Hôm nay bạn bắt đầu làm bài lúc ${timeShort} (${todayCheckin.deltaLabel}). Ngày mai thử đặt báo thức sớm hơn để mở bài trong khung 06:00–06:05 nhé!`;
+    return `Hôm nay bạn bắt đầu làm bài lúc ${timeShort} (${todayCheckin.deltaLabel}). Ngày mai thử đặt báo thức sớm hơn để mở bài trong khung ${ON_TIME_WINDOW_STR} nhé!`;
   }
 
   if (nowMeta.status === 'before') {
-    return `Đang là ${nowMeta.localTime.slice(0, 5)} (trước 6h sáng). Ấn nút Check-in ngay trước khi bắt đầu làm bài để giữ chuỗi dậy sớm!`;
+    return `Đang là ${nowMeta.localTime.slice(0, 5)} (trước ${TARGET_HOUR_VI} sáng). Ấn nút Check-in ngay trước khi bắt đầu làm bài để giữ chuỗi dậy sớm!`;
   }
   if (nowMeta.status === 'on_time') {
-    return `Đang trong khung giờ vàng 06:00–06:0${CHECKIN_ON_TIME_WINDOW_MINUTES}! Ấn nút Check-in ngay để ghi nhận Đúng lúc 6h sáng trước khi vào làm đề.`;
+    return `Đang trong khung giờ vàng ${ON_TIME_WINDOW_STR}! Ấn nút Check-in ngay để ghi nhận Đúng lúc ${TARGET_HOUR_VI} sáng trước khi vào làm đề.`;
   }
-  return `Hôm nay bạn chưa check-in. Ấn nút Check-in ngay để ghi nhận giờ học (mục tiêu ngày mai: bấm check-in trước hoặc đúng 06:00 trước khi làm đề).`;
+  return `Hôm nay bạn chưa check-in. Ấn nút Check-in ngay để ghi nhận giờ học (mục tiêu ngày mai: bấm check-in trước hoặc đúng ${TARGET_TIME_STR} trước khi làm đề).`;
 }
 
 export function recordManualCheckin(

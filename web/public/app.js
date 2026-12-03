@@ -186,9 +186,9 @@
   }
 
   function getCheckinShortLabel(status) {
-    if (status === 'before') return 'Trước 6h';
-    if (status === 'on_time') return 'Đúng 6h';
-    return 'Sau 6h';
+    if (status === 'before') return 'Trước 8h';
+    if (status === 'on_time') return 'Đúng 8h';
+    return 'Sau 8h';
   }
 
   function buildCheckinsQuery() {
@@ -238,7 +238,7 @@
     if (!ck) {
       countEl.textContent = '0';
       flameBtn.classList.add('pending');
-      flameBtn.title = 'Check-in học sớm 6h sáng';
+      flameBtn.title = 'Check-in học sớm 8h sáng';
       return;
     }
 
@@ -258,7 +258,7 @@
       flameBtn.title =
         ck.streak.current > 0
           ? `Hôm nay chưa check-in • Chuỗi hiện tại: ${ck.streak.current} ngày — Bấm để điểm danh`
-          : 'Hôm nay chưa check-in 6h sáng — Bấm để điểm danh ngay!';
+          : 'Hôm nay chưa check-in 8h sáng — Bấm để điểm danh ngay!';
     }
   }
 
@@ -660,7 +660,7 @@
                 <tr>
                   <th>Ngày</th>
                   <th>Giờ check-in</th>
-                  <th>Mốc 6h sáng</th>
+                  <th>Mốc 8h sáng</th>
                   <th>Nguồn / Bộ đề</th>
                   <th>Lượt</th>
                 </tr>
@@ -704,7 +704,7 @@
       <div class="section-header" style="margin-top:0;">
         <div>
           <button class="btn btn-outline btn-sm" id="backFromCheckinsBtn">← Về trang chủ</button>
-          <h2 style="margin-top:10px;">🔥 Check-in học sớm 6h sáng</h2>
+          <h2 style="margin-top:10px;">🔥 Check-in học sớm 8h sáng</h2>
         </div>
       </div>
 
@@ -722,7 +722,7 @@
             </div>
             <p style="margin:0; font-weight:600;">${escapeHtml(ck.encouragement)}</p>
             <p class="muted" style="margin:6px 0 0; font-size:0.84rem;">
-              Ấn nút điểm danh ngay khi bắt đầu ngồi vào bàn học (không cần đợi làm xong đề 50 câu). Quy ước UTC+7: Trước 06:00 = Trước 6h sáng • 06:00–06:05 = Đúng lúc 6h sáng • Sau 06:05 = Sau 6h sáng.
+              Ấn nút điểm danh ngay khi bắt đầu ngồi vào bàn học (không cần đợi làm xong đề 50 câu). Quy ước UTC+7: Trước 08:00 = Trước 8h sáng • 08:00–08:05 = Đúng lúc 8h sáng • Sau 08:05 = Sau 8h sáng.
             </p>
             <div class="checkin-cta-row">
               ${
@@ -741,15 +741,15 @@
             </div>
             <div class="checkin-stat">
               <div class="checkin-stat-val" style="color:var(--success);">${ck.stats.beforeDays}</div>
-              <div class="checkin-stat-label">Ngày trước 6h</div>
+              <div class="checkin-stat-label">Ngày trước 8h</div>
             </div>
             <div class="checkin-stat">
               <div class="checkin-stat-val" style="color:var(--primary);">${ck.stats.onTimeDays}</div>
-              <div class="checkin-stat-label">Ngày đúng 6h</div>
+              <div class="checkin-stat-label">Ngày đúng 8h</div>
             </div>
             <div class="checkin-stat">
               <div class="checkin-stat-val" style="color:var(--warning);">${ck.stats.afterDays}</div>
-              <div class="checkin-stat-label">Ngày sau 6h</div>
+              <div class="checkin-stat-label">Ngày sau 8h</div>
             </div>
           </div>
         </div>
@@ -757,7 +757,7 @@
 
       <div class="section-header">
         <div>
-          <h2>Nhật ký Check-in 6h sáng</h2>
+          <h2>Nhật ký Check-in 8h sáng</h2>
           <p class="muted" style="margin:2px 0 0;">Lưu giờ ấn nút điểm danh &amp; thời điểm bắt đầu vào làm bài (${ck.stats.totalLogs} lượt, ${ck.stats.totalDays} ngày).</p>
         </div>
         <div class="form-row" style="gap:10px;">
@@ -767,9 +767,9 @@
           </label>
           <select id="checkinStatusFilter">
             <option value="all" ${state.checkinFilter.status === 'all' ? 'selected' : ''}>Tất cả mốc giờ</option>
-            <option value="before" ${state.checkinFilter.status === 'before' ? 'selected' : ''}>Trước 6h sáng</option>
-            <option value="on_time" ${state.checkinFilter.status === 'on_time' ? 'selected' : ''}>Đúng lúc 6h sáng</option>
-            <option value="after" ${state.checkinFilter.status === 'after' ? 'selected' : ''}>Sau 6h sáng</option>
+            <option value="before" ${state.checkinFilter.status === 'before' ? 'selected' : ''}>Trước 8h sáng</option>
+            <option value="on_time" ${state.checkinFilter.status === 'on_time' ? 'selected' : ''}>Đúng lúc 8h sáng</option>
+            <option value="after" ${state.checkinFilter.status === 'after' ? 'selected' : ''}>Sau 8h sáng</option>
           </select>
         </div>
       </div>
