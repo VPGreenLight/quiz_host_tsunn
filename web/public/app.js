@@ -1,9 +1,10 @@
 (function () {
   const { escapeHtml, renderMarkdown } = window.QuizMarkdown;
   const root = document.getElementById('appRoot');
+  const TIMELINE_SUBJECT_SLUG = 'lich-su-dang';
 
   const state = {
-    view: 'home', // 'home' | 'subject' | 'session' | 'checkins' | 'admin'
+    view: 'home', // 'home' | 'subject' | 'timeline' | 'session' | 'checkins' | 'admin'
     subjects: [],
     history: [],
     checkins: null,
@@ -12,6 +13,9 @@
       status: 'all',
     },
     currentSubjectData: null,
+    timelineData: null,
+    timelineSubjectSlug: null,
+    timelineInitialTab: 'timeline',
     currentSession: null,
     sessionFilter: {
       search: '',
@@ -292,6 +296,23 @@
     render();
   }
 
+  async function openTimeline(slug, initialTab) {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    if (slug !== TIMELINE_SUBJECT_SLUG) {
+      await loadSubject(slug);
+      return;
+    }
+    state.timelineInitialTab = initialTab || 'timeline';
+    if (!state.timelineData || state.timelineSubjectSlug !== slug) {
+      state.timelineData = await api(`/api/subjects/${encodeURIComponent(slug)}/timeline`);
+      state.timelineSubjectSlug = slug;
+    }
+    state.view = 'timeline';
+    window.history.replaceState(null, '', `/subjects/${encodeURIComponent(slug)}/timeline`);
+    render();
+  }
+
   async function startSession(payload) {
     const session = await api('/api/sessions', {
       method: 'POST',
@@ -414,6 +435,11 @@
                 ${hasQuiz ? 'Vào học / Làm đề' : 'Xem môn học'}
               </button>
               ${
+                s.slug === TIMELINE_SUBJECT_SLUG
+                  ? `<button class="btn btn-timeline btn-sm" data-open-timeline="${escapeHtml(s.slug)}">📜 Timeline &amp; Đại hội</button>`
+                  : ''
+              }
+              ${
                 s.wrongQuestionCount > 0
                   ? `<button class="btn btn-outline btn-sm" data-review-subject-wrong="${escapeHtml(s.slug)}">Ôn ${s.wrongQuestionCount} câu sai</button>`
                   : ''
@@ -519,6 +545,13 @@
 
     root.querySelectorAll('[data-open-subject]').forEach((btn) => {
       btn.onclick = () => loadSubject(btn.getAttribute('data-open-subject'));
+    });
+    root.querySelectorAll('[data-open-timeline]').forEach((btn) => {
+      btn.onclick = () => {
+        openTimeline(btn.getAttribute('data-open-timeline')).catch((err) =>
+          showToast('error', err.message)
+        );
+      };
     });
     root.querySelectorAll('[data-review-subject-wrong]').forEach((btn) => {
       btn.onclick = () =>
@@ -972,10 +1005,35 @@
             : ''
         }
       </div>
+      ${
+        subject.slug === TIMELINE_SUBJECT_SLUG
+          ? `
+            <div class="card tl-entry-banner">
+              <div class="tl-entry-main">
+                <h3 style="margin:0 0 3px;">📜 Timeline &amp; Ôn nhanh Lịch sử Đảng</h3>
+                <p class="muted" style="margin:0;">
+                  67 mốc lịch sử (1858–2026) • 13 kỳ Đại hội I–XIII • 6 bảng chống nhầm &amp; Flashcard liên kết ${totalQuestionsInSubject} câu hỏi.
+                </p>
+              </div>
+              <div class="tl-entry-actions">
+                <button type="button" class="btn btn-timeline btn-sm" data-subject-timeline-tab="timeline">Mở Timeline →</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
       <div class="quiz-list">${quizzesHtml}</div>
     `;
 
     document.getElementById('backHomeBtn').onclick = loadHome;
+    root.querySelectorAll('[data-subject-timeline-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        openTimeline(
+          subject.slug,
+          btn.getAttribute('data-subject-timeline-tab')
+        ).catch((err) => showToast('error', err.message));
+      };
+    });
     const goUpBtn = document.getElementById('goUploadFromSubjectBtn');
     if (goUpBtn) goUpBtn.onclick = openAdmin;
 
@@ -2245,16 +2303,48 @@
     }
   }
 
+  function renderTimeline() {
+    if (!state.timelineData || !window.PartyHistoryTimeline) {
+      root.innerHTML = `<div class="card">Đang tải Timeline Lịch sử Đảng...</div>`;
+      return;
+    }
+    root.innerHTML = `
+      ${renderToast()}
+      <div id="timelineRoot"></div>
+    `;
+    const container = document.getElementById('timelineRoot');
+    window.PartyHistoryTimeline.renderTimelineView(container, state.timelineData, {
+      initialTab: state.timelineInitialTab,
+      onBackToSubject: () => loadSubject(TIMELINE_SUBJECT_SLUG),
+      onBackHome: loadHome,
+      onStartPractice: async (questionIds, mode) => {
+        try {
+          await startSession({
+            subjectSlug: TIMELINE_SUBJECT_SLUG,
+            questionIds,
+            limit: 25,
+            mode: mode === 'practice_reveal' ? 'practice_reveal' : 'practice',
+            shuffleQuestions: true,
+            shuffleOptions: true,
+          });
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+    });
+  }
+
   function render() {
     updateNavbarFlame();
     if (state.view === 'home') renderHome();
     else if (state.view === 'subject') renderSubject();
+    else if (state.view === 'timeline') renderTimeline();
     else if (state.view === 'session') renderSession();
     else if (state.view === 'checkins') renderCheckins();
     else if (state.view === 'admin') renderAdmin();
   }
 
-  // Keyboard shortcuts during quiz session
+  // Keyboard shortcuts during quiz session & timeline
   document.addEventListener('keydown', (e) => {
     const lightbox = document.getElementById('imgLightbox');
     if (e.key === 'Escape' && lightbox) {
@@ -2262,6 +2352,11 @@
       return;
     }
     if (lightbox) return;
+
+    if (state.view === 'timeline' && window.PartyHistoryTimeline) {
+      window.PartyHistoryTimeline.handleKeydown(e);
+      return;
+    }
 
     if (state.view !== 'session' || !state.currentSession || state.currentSession.submittedAt) {
       return;
@@ -2309,6 +2404,15 @@
         await openCheckins();
       } else if (path === '/admin') {
         await openAdmin();
+        refreshCheckinBadge();
+      } else if (/^\/subjects\/([^/]+)\/timeline\/?$/.test(path)) {
+        const match = path.match(/^\/subjects\/([^/]+)\/timeline\/?$/);
+        const slug = decodeURIComponent(match[1]);
+        if (slug === TIMELINE_SUBJECT_SLUG) {
+          await openTimeline(slug);
+        } else {
+          await loadSubject(slug);
+        }
         refreshCheckinBadge();
       } else if (path.startsWith('/subjects/')) {
         const slug = decodeURIComponent(path.replace('/subjects/', ''));

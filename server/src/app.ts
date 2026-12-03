@@ -40,6 +40,7 @@ import {
   syncQuizDocDirectory,
   upsertParsedQuiz,
 } from './services/syncService.ts';
+import { getSubjectTimeline } from './services/timelineService.ts';
 import type {
   CheckinStatus,
   QuizMode,
@@ -629,6 +630,15 @@ export function createAppServer(options: AppServerOptions): http.Server {
       if (method === 'GET' && subjectWrongMatch) {
         const slug = subjectWrongMatch[1];
         sendJson(res, 200, listWrongQuestionsBySubject(db, slug, user.id));
+        return;
+      }
+
+      const subjectTimelineMatch = pathname.match(
+        /^\/api\/subjects\/([^/]+)\/timeline$/
+      );
+      if (method === 'GET' && subjectTimelineMatch) {
+        const slug = subjectTimelineMatch[1];
+        sendJson(res, 200, getSubjectTimeline(db, slug));
         return;
       }
 

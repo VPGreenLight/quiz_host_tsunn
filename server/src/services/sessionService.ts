@@ -196,7 +196,13 @@ export function listRecentSessions(db: DatabaseSync, userId: number, limit = 15)
          qs.total_questions AS totalQuestions,
          s.slug AS subjectSlug,
          s.name AS subjectName,
-         COALESCE(qz.title, 'Ôn tập câu sai toàn môn') AS quizTitle,
+         COALESCE(
+           qz.title,
+           CASE
+             WHEN qs.mode = 'wrong_review' THEN 'Ôn tập câu sai toàn môn'
+             ELSE 'Ôn tập theo mốc Timeline'
+           END
+         ) AS quizTitle,
          (SELECT COUNT(*) FROM session_answers sa WHERE sa.session_id = qs.id) AS answeredCount
        FROM quiz_sessions qs
        JOIN subjects s ON s.id = qs.subject_id
@@ -480,7 +486,13 @@ export function getSessionView(
          qs.*,
          s.slug AS subject_slug,
          s.name AS subject_name,
-         COALESCE(qz.title, 'Ôn tập câu sai: ' || s.name) AS quiz_title
+         COALESCE(
+           qz.title,
+           CASE
+             WHEN qs.mode = 'wrong_review' THEN 'Ôn tập câu sai: ' || s.name
+             ELSE 'Ôn tập theo mốc Timeline: ' || s.name
+           END
+         ) AS quiz_title
        FROM quiz_sessions qs
        JOIN subjects s ON s.id = qs.subject_id
        LEFT JOIN quizzes qz ON qz.id = qs.quiz_id
@@ -522,7 +534,13 @@ export function getSessionView(
            qs.*,
            s.slug AS subject_slug,
            s.name AS subject_name,
-           COALESCE(qz.title, 'Ôn tập câu sai: ' || s.name) AS quiz_title
+           COALESCE(
+           qz.title,
+           CASE
+             WHEN qs.mode = 'wrong_review' THEN 'Ôn tập câu sai: ' || s.name
+             ELSE 'Ôn tập theo mốc Timeline: ' || s.name
+           END
+         ) AS quiz_title
          FROM quiz_sessions qs
          JOIN subjects s ON s.id = qs.subject_id
          LEFT JOIN quizzes qz ON qz.id = qs.quiz_id

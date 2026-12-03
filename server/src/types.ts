@@ -226,3 +226,91 @@ export interface SyncReport {
   questionsTotal: number;
   details: SyncQuizResult[];
 }
+
+export type TimelineEraId = 'era-0' | 'era-1' | 'era-2' | 'era-3';
+
+export type TimelineCategoryId =
+  | 'congress'
+  | 'conference'
+  | 'event'
+  | 'policy';
+
+export interface TimelineEra {
+  id: TimelineEraId;
+  title: string;
+  shortTitle: string;
+  range: string;
+  description: string;
+}
+
+export interface TimelineCategory {
+  id: TimelineCategoryId;
+  label: string;
+  icon: string;
+  colorKey: 'crimson' | 'blue' | 'green' | 'amber';
+}
+
+export interface TimelineMilestoneSeed {
+  id: string;
+  eraId: TimelineEraId;
+  category: TimelineCategoryId;
+  year: number;
+  dateDisplay: string;
+  title: string;
+  subtitle: string;
+  location?: string;
+  leaders?: string[];
+  context: string;
+  keyDecisions: string[];
+  policiesAndGoals: string[];
+  significance: string;
+  examTips?: string;
+  keywords: string[];
+  sourceNote: string;
+  quizMatchPatterns: string[];
+}
+
+export interface TimelineMilestoneView
+  extends Omit<TimelineMilestoneSeed, 'quizMatchPatterns'> {
+  relatedQuestionIds: number[];
+  relatedQuestionCount: number;
+}
+
+export interface TimelineCongressRow {
+  numberRoman: string;
+  milestoneId: string;
+  dateDisplay: string;
+  location: string;
+  delegatesInfo: string;
+  generalSecretary: string;
+  themeOrTitle: string;
+  economicAndCnhLine: string;
+  keyGoalsAndPlans: string;
+  foreignPolicyLine: string;
+  breakthroughs: string;
+}
+
+export interface TimelineComparisonPack {
+  id: string;
+  title: string;
+  subtitle: string;
+  columns: string[];
+  rows: Array<{
+    label: string;
+    cells: string[];
+  }>;
+  examTrapNote: string;
+}
+
+export interface SubjectTimelinePayload {
+  subject: {
+    slug: string;
+    name: string;
+    totalQuestions: number;
+  };
+  eras: TimelineEra[];
+  categories: TimelineCategory[];
+  milestones: TimelineMilestoneView[];
+  congresses: TimelineCongressRow[];
+  comparisons: TimelineComparisonPack[];
+}

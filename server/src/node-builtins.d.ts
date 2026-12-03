@@ -214,6 +214,7 @@ declare module 'node:assert/strict' {
     deepEqual(actual: unknown, expected: unknown, message?: string): void;
     ok(value: unknown, message?: string): asserts value;
     match(value: string, regexp: RegExp, message?: string): void;
+    doesNotMatch(value: string, regexp: RegExp, message?: string): void;
   }
 
   const assertDefault: AssertStrict;
@@ -229,6 +230,14 @@ declare module 'node:test' {
 }
 
 declare module 'node:vm' {
+  export class Script {
+    constructor(code: string, options?: string | Record<string, unknown>);
+    runInNewContext(
+      contextObject?: Record<string, unknown>,
+      options?: Record<string, unknown>
+    ): unknown;
+  }
+
   export function runInNewContext(
     code: string,
     contextObject?: Record<string, unknown>,
@@ -236,6 +245,7 @@ declare module 'node:vm' {
   ): unknown;
 
   const vmDefault: {
+    Script: typeof Script;
     runInNewContext: typeof runInNewContext;
   };
   export default vmDefault;

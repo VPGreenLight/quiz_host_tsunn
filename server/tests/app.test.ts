@@ -1743,3 +1743,132 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
     await ctx.cleanup();
   }
 });
+
+test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 67 mốc/13 Đại hội/6 bảng so sánh & luyện câu liên quan', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    assert.ok(guestToken);
+
+    // 1. Các môn khác KHÔNG có tính năng Timeline -> 404
+    const csdlTimelineRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/co-so-du-lieu/timeline`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(csdlTimelineRes.status, 404);
+
+    const cryptoTimelineRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/mat-ma-hoc-co-so/timeline`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(cryptoTimelineRes.status, 404);
+
+    // 2. Môn Lịch sử Đảng trả về đầy đủ dữ liệu Phương án C
+    const lsdTimelineRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/timeline`,
+      { headers: { 'x-guest-token': guestToken } }
+    );
+    assert.equal(lsdTimelineRes.status, 200);
+    const tl = (await lsdTimelineRes.json()) as {
+      subject: { slug: string; name: string; totalQuestions: number };
+      eras: Array<{ id: string }>;
+      categories: Array<{ id: string }>;
+      milestones: Array<{
+        id: string;
+        year: number;
+        eraId: string;
+        category: string;
+        relatedQuestionIds: number[];
+        relatedQuestionCount: number;
+      }>;
+      congresses: Array<{ numberRoman: string; milestoneId: string }>;
+      comparisons: Array<{ id: string; rows: unknown[] }>;
+    };
+
+    assert.equal(tl.subject.slug, 'lich-su-dang');
+    assert.equal(tl.subject.totalQuestions, 983);
+    assert.equal(tl.eras.length, 4);
+    assert.equal(tl.categories.length, 4);
+    assert.equal(tl.milestones.length, 67);
+    assert.equal(tl.congresses.length, 13);
+    assert.equal(tl.comparisons.length, 6);
+
+    const milestoneIds = new Set(tl.milestones.map((m) => m.id));
+    assert.equal(milestoneIds.size, 67);
+    for (let i = 1; i < tl.milestones.length; i++) {
+      assert.ok(
+        tl.milestones[i].year >= tl.milestones[i - 1].year,
+        `Milestone ${tl.milestones[i].id} bị ngược năm`
+      );
+    }
+    for (const c of tl.congresses) {
+      assert.ok(
+        milestoneIds.has(c.milestoneId),
+        `Thiếu milestone cho Đại hội ${c.numberRoman}`
+      );
+    }
+
+    const linkedMilestones = tl.milestones.filter(
+      (m) => m.relatedQuestionCount > 0
+    );
+    assert.ok(linkedMilestones.length >= 60);
+
+    const dh6 = tl.milestones.find((m) => m.id === '1986-12-dh6')!;
+    assert.ok(dh6 && dh6.relatedQuestionCount > 10);
+    const tw8 = tl.milestones.find((m) => m.id === '1941-05-hntw8-pac-bo')!;
+    assert.ok(tw8 && tw8.relatedQuestionCount > 10);
+
+    // 3. Tạo phiên luyện tập từ mốc Timeline và kiểm tra tên hiển thị
+    const practiceRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guest-token': guestToken,
+      },
+      body: JSON.stringify({
+        subjectSlug: 'lich-su-dang',
+        questionIds: dh6.relatedQuestionIds,
+        limit: 10,
+        mode: 'practice',
+        shuffleQuestions: true,
+        shuffleOptions: true,
+      }),
+    });
+    assert.equal(practiceRes.status, 201);
+    const practiceSession = (await practiceRes.json()) as {
+      quizTitle: string;
+      totalQuestions: number;
+    };
+    assert.equal(practiceSession.totalQuestions, 10);
+    assert.match(practiceSession.quizTitle, /Timeline/);
+    assert.doesNotMatch(practiceSession.quizTitle, /câu sai/);
+
+    const histData = (await (
+      await fetch(`${ctx.baseUrl}/api/history`, {
+        headers: { 'x-guest-token': guestToken },
+      })
+    ).json()) as { sessions: Array<{ quizTitle: string }> };
+    assert.match(histData.sessions[0].quizTitle, /Timeline/);
+
+    // 4. Smoke test SPA route, JS syntax & CSS Phương án C
+    const spaHtml = await (
+      await fetch(`${ctx.baseUrl}/subjects/lich-su-dang/timeline`)
+    ).text();
+    assert.match(spaHtml, /\/timeline\.js/);
+
+    const timelineJs = await (await fetch(`${ctx.baseUrl}/timeline.js`)).text();
+    const appJs = await (await fetch(`${ctx.baseUrl}/app.js`)).text();
+    new vm.Script(timelineJs, { filename: 'timeline.js' });
+    new vm.Script(appJs, { filename: 'app.js' });
+    assert.match(appJs, /lich-su-dang/);
+
+    const cssText = await (await fetch(`${ctx.baseUrl}/styles.css`)).text();
+    assert.match(cssText, /\.tl-tabs/);
+    assert.match(cssText, /\.tl-fc-card/);
+  } finally {
+    await ctx.cleanup();
+  }
+});

@@ -53,6 +53,7 @@ const CHECKIN_ROW_SELECT = `
       CASE
         WHEN mc.mode = 'manual' THEN 'Ấn nút Check-in thủ công'
         WHEN mc.mode = 'wrong_review' THEN 'Ôn tập câu sai toàn môn'
+        WHEN mc.session_id IS NOT NULL THEN 'Ôn tập theo mốc Timeline'
         ELSE 'Bộ đề đã cập nhật'
       END
     ) AS quizTitle,
