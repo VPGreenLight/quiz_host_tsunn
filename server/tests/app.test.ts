@@ -165,7 +165,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     };
     const lsd = subjData.subjects.find((s) => s.slug === 'lich-su-dang');
     assert.ok(lsd);
-    assert.equal(lsd.questionCount, 983);
+    assert.equal(lsd.questionCount, 1097);
 
     const linuxSubj = subjData.subjects.find(
       (s) => s.slug === 'he-dieu-hanh-win-linux'
@@ -240,6 +240,8 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
         '270-cau-lich-su-dang-chuan',
         'lich-su-dang-ngan-hang-chuong-1-3',
         'lms',
+        'lsd-gui-sv-bo-sung',
+        'ptit-2025-trac-nghiem-lich-su-dang',
       ]
     );
     const q270 = quizzesData.quizzes.find((q) =>
@@ -247,6 +249,16 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
     );
     assert.ok(q270);
     assert.equal(q270.totalQuestions, 270);
+    const qPtit = quizzesData.quizzes.find(
+      (q) => q.slug === 'ptit-2025-trac-nghiem-lich-su-dang'
+    );
+    assert.ok(qPtit);
+    assert.equal(qPtit.totalQuestions, 86);
+    const qBoSung = quizzesData.quizzes.find(
+      (q) => q.slug === 'lsd-gui-sv-bo-sung'
+    );
+    assert.ok(qBoSung);
+    assert.equal(qBoSung.totalQuestions, 28);
 
     // 2. Tạo phiên Thi thử (random 5 câu, đảo đáp án)
     const createExamRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
@@ -1790,7 +1802,7 @@ test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 6
     };
 
     assert.equal(tl.subject.slug, 'lich-su-dang');
-    assert.equal(tl.subject.totalQuestions, 983);
+    assert.equal(tl.subject.totalQuestions, 1097);
     assert.equal(tl.eras.length, 4);
     assert.equal(tl.categories.length, 4);
     assert.equal(tl.milestones.length, 67);
