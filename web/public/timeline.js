@@ -80,7 +80,7 @@
       cats.find((c) => c.id === catId) || {
         id: catId,
         label: catId,
-        icon: '📌',
+        icon: '',
         colorKey: 'blue',
       }
     );
@@ -245,7 +245,7 @@
       >
         <div class="tl-section-title-row">
           <h4>${escapeHtml(heading)}</h4>
-          ${isBlurred ? '<span class="tl-reveal-hint">👁 Bấm để xem</span>' : ''}
+          ${isBlurred ? '<span class="tl-reveal-hint">Bấm để xem</span>' : ''}
         </div>
         <div class="tl-section-body">${innerHtml}</div>
       </div>
@@ -281,9 +281,9 @@
       .join('')}</ul>`;
 
     const metaParts = [];
-    if (m.location) metaParts.push(`📍 ${escapeHtml(m.location)}`);
+    if (m.location) metaParts.push(`Địa điểm: ${escapeHtml(m.location)}`);
     if (m.leaders && m.leaders.length) {
-      metaParts.push(`👤 ${escapeHtml(m.leaders.join(', '))}`);
+      metaParts.push(`Lãnh đạo: ${escapeHtml(m.leaders.join(', '))}`);
     }
 
     const quizActionsHtml =
@@ -291,7 +291,7 @@
         ? `
           <div class="tl-quiz-cta-group">
             <button type="button" class="btn btn-primary btn-sm" data-tl-practice="${escapeHtml(m.id)}" data-tl-mode="practice">
-              📝 Luyện ${m.relatedQuestionCount > 25 ? `25/${m.relatedQuestionCount}` : m.relatedQuestionCount} câu trắc nghiệm
+              Luyện ${m.relatedQuestionCount > 25 ? `25/${m.relatedQuestionCount}` : m.relatedQuestionCount} câu trắc nghiệm
             </button>
             <button type="button" class="btn btn-outline btn-sm" data-tl-practice="${escapeHtml(m.id)}" data-tl-mode="practice_reveal">
               Xem đáp án ngay
@@ -304,7 +304,7 @@
       <div class="card tl-detail-card">
         <div class="tl-detail-top">
           <div class="tl-detail-badges">
-            <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${cat.icon} ${escapeHtml(cat.label)}</span>
+            <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${escapeHtml(cat.label)}</span>
             <span class="tl-date-pill">${escapeHtml(m.dateDisplay)}</span>
             <span class="muted tl-era-inline">${escapeHtml(era.shortTitle)}</span>
           </div>
@@ -314,11 +314,11 @@
               class="btn btn-sm ${isMastered ? 'btn-success' : 'btn-outline'}"
               data-tl-toggle-master="${escapeHtml(m.id)}"
             >
-              ${isMastered ? '✓ Đã thuộc' : 'Đánh dấu đã thuộc'}
+              ${isMastered ? 'Đã thuộc' : 'Đánh dấu đã thuộc'}
             </button>
             ${
               isDrawer
-                ? `<button type="button" class="btn btn-outline btn-sm" data-tl-close-drawer="1" aria-label="Đóng chi tiết">✕</button>`
+                ? `<button type="button" class="btn btn-outline btn-sm" data-tl-close-drawer="1" aria-label="Đóng chi tiết">×</button>`
                 : ''
             }
           </div>
@@ -369,7 +369,7 @@
             m.examTips
               ? renderEditorialSection(
                   `${m.id}:tips`,
-                  '💡 Mẹo nhớ & Bẫy thi',
+                  'Mẹo nhớ & Bẫy thi',
                   `<p style="margin:0;">${escapeHtml(m.examTips)}</p>`,
                   true,
                   true
@@ -447,7 +447,7 @@
                       <div class="tl-rail-body">
                         <div class="tl-rail-meta">
                           <span class="tl-rail-date">${escapeHtml(m.dateDisplay)}</span>
-                          ${isMastered ? '<span class="tl-master-dot" title="Đã thuộc">✓</span>' : ''}
+                          ${isMastered ? '<span class="tl-master-dot" title="Đã thuộc" aria-label="Đã thuộc"></span>' : ''}
                         </div>
                         <div class="tl-rail-title">${escapeHtml(m.title)}</div>
                       </div>
@@ -609,12 +609,12 @@
               type="text"
               id="tlSearchInput"
               value="${escapeHtml(tlState.search)}"
-              placeholder="🔍 Tìm nhanh không dấu: Khoán 10, Pác Bó, Đổi mới, 1945..."
+              placeholder="Tìm nhanh không dấu: Khoán 10, Pác Bó, Đổi mới, 1945..."
               autocomplete="off"
             />
             ${
               tlState.search
-                ? '<button type="button" class="tl-search-clear" id="tlClearSearchBtn" title="Xóa tìm kiếm">✕</button>'
+                ? '<button type="button" class="tl-search-clear" id="tlClearSearchBtn" title="Xóa tìm kiếm">×</button>'
                 : ''
             }
           </div>
@@ -624,7 +624,7 @@
             ${cats
               .map(
                 (c) =>
-                  `<option value="${escapeHtml(c.id)}" ${tlState.category === c.id ? 'selected' : ''}>${c.icon} ${escapeHtml(c.label)}</option>`
+                  `<option value="${escapeHtml(c.id)}" ${tlState.category === c.id ? 'selected' : ''}>${escapeHtml(c.label)}</option>`
               )
               .join('')}
           </select>
@@ -636,7 +636,7 @@
             </label>
             <label class="cfg-toggle-chip" title="Che phần quyết định, chính sách & mẹo thi để tự nhẩm nhớ lại">
               <input type="checkbox" id="tlBlurModeCheck" ${tlState.blurMode ? 'checked' : ''} />
-              <span>👁 Tự kiểm tra</span>
+              <span>Tự kiểm tra</span>
             </label>
           </div>
         </div>
@@ -671,10 +671,10 @@
     const subSwitcherHtml = `
       <div class="tl-subnav">
         <button type="button" class="tl-chip ${!isPacksSubTab ? 'is-active' : ''}" data-tl-subtab="congresses">
-          🏛️ 13 kỳ Đại hội (I–XIII)
+          13 kỳ Đại hội (I–XIII)
         </button>
         <button type="button" class="tl-chip ${isPacksSubTab ? 'is-active' : ''}" data-tl-subtab="packs">
-          ⚖️ 6 bảng dễ nhầm khi thi
+          6 bảng dễ nhầm khi thi
         </button>
       </div>
     `;
@@ -733,7 +733,7 @@
           </div>
 
           <div class="tl-trap-callout">
-            <strong>⚠️ Lưu ý bẫy thi:</strong> ${escapeHtml(activePack.examTrapNote)}
+            <strong>Lưu ý bẫy thi:</strong> ${escapeHtml(activePack.examTrapNote)}
           </div>
         </div>
       `;
@@ -766,7 +766,7 @@
                 return `
                   <div class="tl-compare-card">
                     <div class="tl-compare-card-head">
-                      <strong>🏛️ Đại hội ${escapeHtml(c.numberRoman)}</strong>
+                      <strong>Đại hội ${escapeHtml(c.numberRoman)}</strong>
                       <span class="tl-date-pill">${escapeHtml(c.dateDisplay)}</span>
                     </div>
                     <div class="tl-compare-field">
@@ -789,7 +789,7 @@
                       <button type="button" class="btn btn-outline btn-sm" data-tl-jump="${escapeHtml(c.milestoneId)}">Xem mốc →</button>
                       ${
                         m && m.relatedQuestionCount > 0
-                          ? `<button type="button" class="btn btn-primary btn-sm" data-tl-practice="${escapeHtml(m.id)}" data-tl-mode="practice">📝 ${m.relatedQuestionCount} câu</button>`
+                          ? `<button type="button" class="btn btn-primary btn-sm" data-tl-practice="${escapeHtml(m.id)}" data-tl-mode="practice">${m.relatedQuestionCount} câu</button>`
                           : ''
                       }
                     </div>
@@ -814,7 +814,7 @@
           </div>
           <div class="tl-presets">
             <button type="button" class="btn btn-outline btn-sm" id="tlToggleComparePanelBtn">
-              ${tlState.compareExpanded ? 'Thu gọn so sánh' : `⚖️ So sánh song song (${selectedCongresses.length})`}
+              ${tlState.compareExpanded ? 'Thu gọn so sánh' : `So sánh song song (${selectedCongresses.length})`}
             </button>
           </div>
         </div>
@@ -851,7 +851,7 @@
                           type="button"
                           class="btn btn-sm ${isCompared ? 'btn-primary' : 'btn-outline'}"
                           data-tl-toggle-compare="${escapeHtml(c.milestoneId)}"
-                        >${isCompared ? '✓ So sánh' : '+ So sánh'}</button>
+                        >${isCompared ? 'Đang so sánh' : '+ So sánh'}</button>
                       </td>
                     </tr>
                   `;
@@ -893,7 +893,7 @@
         ? `
             <div class="tl-fc-badges">
               <span class="badge">${escapeHtml(era.shortTitle)}</span>
-              <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${cat.icon} ${escapeHtml(cat.label)}</span>
+              <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${escapeHtml(cat.label)}</span>
             </div>
             <div class="tl-fc-question-label">Đây là sự kiện / hội nghị / văn kiện nào?</div>
             <div class="tl-fc-clue-list">
@@ -908,9 +908,9 @@
           `
         : `
             <div class="tl-fc-badges">
-              <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${cat.icon} ${escapeHtml(cat.label)}</span>
+              <span class="tl-cat-pill tl-cat-${escapeHtml(cat.colorKey)}">${escapeHtml(cat.label)}</span>
               <span class="tl-date-pill">${escapeHtml(current.dateDisplay)}</span>
-              ${isMastered ? '<span class="badge badge-green">✓ Đã thuộc</span>' : ''}
+              ${isMastered ? '<span class="badge badge-green">Đã thuộc</span>' : ''}
             </div>
             <h3 class="tl-fc-front-title">${escapeHtml(current.title)}</h3>
             <p class="tl-fc-front-sub">${escapeHtml(current.subtitle)}</p>
@@ -935,7 +935,7 @@
           </div>
           ${
             current.examTips
-              ? `<div class="tl-fc-back-tip"><strong>💡 Mẹo nhớ thi:</strong> ${escapeHtml(current.examTips)}</div>`
+              ? `<div class="tl-fc-back-tip"><strong>Mẹo nhớ thi:</strong> ${escapeHtml(current.examTips)}</div>`
               : ''
           }
         </div>
@@ -943,7 +943,7 @@
           <button type="button" class="btn btn-outline btn-sm" data-tl-jump="${escapeHtml(current.id)}">Xem chi tiết</button>
           ${
             current.relatedQuestionCount > 0
-              ? `<button type="button" class="btn btn-primary btn-sm" data-tl-practice="${escapeHtml(current.id)}" data-tl-mode="practice">📝 Luyện ${current.relatedQuestionCount > 25 ? `25/${current.relatedQuestionCount}` : current.relatedQuestionCount} câu</button>`
+              ? `<button type="button" class="btn btn-primary btn-sm" data-tl-practice="${escapeHtml(current.id)}" data-tl-mode="practice">Luyện ${current.relatedQuestionCount > 25 ? `25/${current.relatedQuestionCount}` : current.relatedQuestionCount} câu</button>`
               : ''
           }
         </div>
@@ -973,7 +973,7 @@
           <button type="button" class="btn btn-outline" id="tlFcPrevBtn" ${tlState.fcIndex === 0 ? 'disabled' : ''}>← Trước</button>
           <div class="tl-fc-controls-mid">
             <button type="button" class="btn btn-outline" id="tlFcForgetBtn">Chưa nhớ</button>
-            <button type="button" class="btn btn-success" id="tlFcMasterBtn">✓ Đã thuộc</button>
+            <button type="button" class="btn btn-success" id="tlFcMasterBtn">Đã thuộc</button>
           </div>
           <button type="button" class="btn btn-outline" id="tlFcNextBtn" ${tlState.fcIndex >= deck.length - 1 ? 'disabled' : ''}>Sau →</button>
         </div>
@@ -998,7 +998,7 @@
             ${cats
               .map(
                 (c) =>
-                  `<option value="${escapeHtml(c.id)}" ${tlState.fcCategory === c.id ? 'selected' : ''}>${c.icon} ${escapeHtml(c.label)}</option>`
+                  `<option value="${escapeHtml(c.id)}" ${tlState.fcCategory === c.id ? 'selected' : ''}>${escapeHtml(c.label)}</option>`
               )
               .join('')}
           </select>
@@ -1012,7 +1012,7 @@
             <input type="checkbox" id="tlFcOnlyUnmastered" ${tlState.fcOnlyUnmastered ? 'checked' : ''} />
             <span>Chưa thuộc</span>
           </label>
-          <button type="button" class="btn btn-outline btn-sm" id="tlFcShuffleBtn">🔀 Trộn</button>
+          <button type="button" class="btn btn-outline btn-sm" id="tlFcShuffleBtn">Trộn</button>
         </div>
       </div>
 
@@ -1036,7 +1036,7 @@
       <div class="tl-page-header">
         <div class="tl-page-left">
           <button type="button" class="btn btn-outline btn-sm" id="tlBackSubjectBtn">← Về ${escapeHtml(data.subject.name)}</button>
-          <h2 class="tl-page-title">📜 Timeline Lịch sử Đảng</h2>
+          <h2 class="tl-page-title">Timeline Lịch sử Đảng</h2>
         </div>
         <div class="tl-header-right">
           <div class="tl-mastered-pill" id="tlMasteredBadge"></div>
@@ -1092,7 +1092,7 @@
             btn.id = 'tlClearSearchBtn';
             btn.className = 'tl-search-clear';
             btn.title = 'Xóa tìm kiếm';
-            btn.textContent = '✕';
+            btn.textContent = '×';
             btn.onclick = () => {
               tlState.search = '';
               renderFull();

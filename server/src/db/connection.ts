@@ -9,6 +9,7 @@ const __dirname = path.dirname(__filename);
 export const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
 export const DEFAULT_DB_PATH = path.join(PROJECT_ROOT, 'data', 'quiz_host.db');
 export const DEFAULT_QUIZ_DOC_DIR = path.join(PROJECT_ROOT, 'quiz_doc');
+export const DEFAULT_MEDIA_DIR = path.join(PROJECT_ROOT, 'data', 'media');
 
 export function hashPassword(password: string, existingSalt?: string): string {
   const salt = existingSalt ?? crypto.randomBytes(16).toString('hex');
@@ -147,12 +148,103 @@ export function initSchema(db: DatabaseSync): void {
       is_first_of_day INTEGER NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS sql_lab_progress (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      exercise_id TEXT NOT NULL,
+      passed INTEGER NOT NULL DEFAULT 0,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sql TEXT NOT NULL DEFAULT '',
+      last_engine TEXT NOT NULL DEFAULT 'sqlite-tsql',
+      solved_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, exercise_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS study_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      task_date TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      all_day INTEGER NOT NULL DEFAULT 0,
+      color TEXT NOT NULL DEFAULT 'blue',
+      task_type TEXT NOT NULL DEFAULT 'study',
+      repeat_rule TEXT NOT NULL DEFAULT 'none',
+      subject_slug TEXT,
+      quiz_id INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+      target_questions INTEGER,
+      is_completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      source_session_id TEXT REFERENCES quiz_sessions(id) ON DELETE SET NULL,
+      source_task_id INTEGER REFERENCES study_tasks(id) ON DELETE SET NULL,
+      remind_tomorrow INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS media_jobs (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL,
+      media_kind TEXT NOT NULL DEFAULT 'video',
+      mode TEXT NOT NULL DEFAULT 'audio_and_text',
+      language TEXT NOT NULL DEFAULT 'vi',
+      model TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+      status TEXT NOT NULL DEFAULT 'queued',
+      progress INTEGER NOT NULL DEFAULT 0,
+      stage_label TEXT NOT NULL DEFAULT 'Đang chờ xử lý...',
+      source_path TEXT,
+      source_size_bytes INTEGER NOT NULL DEFAULT 0,
+      audio_path TEXT,
+      audio_size_bytes INTEGER NOT NULL DEFAULT 0,
+      duration_sec REAL,
+      transcript_text TEXT NOT NULL DEFAULT '',
+      transcript_segments_json TEXT NOT NULL DEFAULT '[]',
+      transcript_srt TEXT NOT NULL DEFAULT '',
+      error_message TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS audio_review_progress (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subject_slug TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      mastered INTEGER NOT NULL DEFAULT 0,
+      play_count INTEGER NOT NULL DEFAULT 0,
+      last_played_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, subject_slug, item_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_quizzes_subject ON quizzes(subject_id);
     CREATE INDEX IF NOT EXISTS idx_questions_quiz_active ON questions(quiz_id, is_active);
     CREATE INDEX IF NOT EXISTS idx_questions_chapter ON questions(chapter_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON quiz_sessions(user_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_stats_user_wrong ON user_question_stats(user_id, last_is_correct, wrong_count);
     CREATE INDEX IF NOT EXISTS idx_checkins_user_date ON morning_checkins(user_id, checkin_date DESC, checked_in_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sql_lab_progress_user ON sql_lab_progress(user_id, passed);
+    CREATE INDEX IF NOT EXISTS idx_tasks_user_date ON study_tasks(user_id, task_date ASC, all_day DESC, start_time ASC);
+    CREATE INDEX IF NOT EXISTS idx_media_jobs_user ON media_jobs(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_audio_review_user_subj ON audio_review_progress(user_id, subject_slug);
+
+    INSERT OR IGNORE INTO audio_review_progress (
+      user_id, subject_slug, item_id, mastered, play_count, last_played_at, updated_at
+    )
+    SELECT
+      user_id, 'he-dieu-hanh', item_id, mastered, play_count, last_played_at, updated_at
+    FROM audio_review_progress
+    WHERE subject_slug = 'he-dieu-hanh-win-linux';
+
+    DELETE FROM audio_review_progress
+    WHERE subject_slug = 'he-dieu-hanh-win-linux';
   `);
 }
 

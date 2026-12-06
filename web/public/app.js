@@ -2,12 +2,22 @@
   const { escapeHtml, renderMarkdown } = window.QuizMarkdown;
   const root = document.getElementById('appRoot');
   const TIMELINE_SUBJECT_SLUG = 'lich-su-dang';
+  const SQL_LAB_SUBJECT_SLUG = 'co-so-du-lieu';
+  const AUDIO_REVIEW_SUBJECT_SLUG = 'he-dieu-hanh';
+  const PAGE_SIZE_STORAGE_KEY = 'qh_quiz_page_size';
+  const PAGE_SIZE_PRESETS = [5, 10, 20, 30, 50, 100];
 
   const state = {
-    view: 'home', // 'home' | 'subject' | 'timeline' | 'session' | 'checkins' | 'admin'
+    view: 'home', // 'home' | 'subject' | 'timeline' | 'sql-lab' | 'audio-review' | 'session' | 'checkins' | 'tasks' | 'media' | 'admin'
     subjects: [],
     history: [],
     checkins: null,
+    tasksData: null,
+    tasksBadge: null,
+    tasksRange: null,
+    mediaConfig: null,
+    mediaJobs: [],
+    mediaActiveCount: 0,
     checkinFilter: {
       firstOnly: false,
       status: 'all',
@@ -16,6 +26,10 @@
     timelineData: null,
     timelineSubjectSlug: null,
     timelineInitialTab: 'timeline',
+    sqlLabData: null,
+    sqlLabSubjectSlug: null,
+    audioReviewData: null,
+    audioReviewSubjectSlug: null,
     currentSession: null,
     sessionFilter: {
       search: '',
@@ -23,7 +37,8 @@
       onlyUnanswered: false,
       chapterId: 'all',
       page: 1,
-      pageSize: 50,
+      pageSize: getSavedPageSize(),
+      customPageSizeOpen: false,
       focusedIndex: 1,
     },
     pendingMulti: {}, // { questionId: Set<optionId> }
@@ -40,7 +55,6 @@
       editingQuestion: null,
       syncReport: null,
     },
-    toast: null,
   };
 
   async function api(url, opts = {}) {
@@ -59,19 +73,11 @@
     return data;
   }
 
-  function scheduleToastClear(message) {
-    setTimeout(() => {
-      if (state.toast && state.toast.message === message) {
-        state.toast = null;
-        render();
-      }
-    }, 5000);
-  }
-
   function showToast(type, message) {
-    state.toast = { type, message };
-    render();
-    scheduleToastClear(message);
+    if (!message) return;
+    if (window.QuizToast && typeof window.QuizToast.show === 'function') {
+      window.QuizToast.show(type, message);
+    }
   }
 
   function closeImageLightbox() {
@@ -105,6 +111,12 @@
     if (state.timerInterval) {
       clearInterval(state.timerInterval);
       state.timerInterval = null;
+    }
+    if (window.QuizMedia && typeof window.QuizMedia.destroy === 'function') {
+      window.QuizMedia.destroy();
+    }
+    if (window.QuizAudioReview && typeof window.QuizAudioReview.destroy === 'function') {
+      window.QuizAudioReview.destroy();
     }
   }
 
@@ -148,7 +160,15 @@
     }
     const themeBtn = document.getElementById('navThemeBtn');
     if (themeBtn) {
-      themeBtn.textContent = normalized === 'dark' ? '☀️' : '🌙';
+      const hasSwitch =
+        typeof themeBtn.querySelector === 'function' &&
+        themeBtn.querySelector('.nav-switch');
+      if (hasSwitch) {
+        themeBtn.classList.toggle('is-on', normalized === 'dark');
+        themeBtn.setAttribute('aria-checked', normalized === 'dark' ? 'true' : 'false');
+      } else {
+        themeBtn.textContent = normalized === 'dark' ? 'Nền sáng' : 'Nền tối';
+      }
       themeBtn.title =
         normalized === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
       themeBtn.setAttribute('aria-label', themeBtn.title);
@@ -157,6 +177,93 @@
 
   function toggleTheme() {
     applyTheme(getCurrentTheme() === 'dark' ? 'light' : 'dark');
+  }
+
+  function getSavedPageSize() {
+    try {
+      const raw = localStorage.getItem(PAGE_SIZE_STORAGE_KEY);
+      if (raw === 'all') return 0;
+      const parsed = Number.parseInt(raw || '', 10);
+      if (Number.isInteger(parsed) && parsed >= 1) {
+        return Math.min(500, parsed);
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return 50;
+  }
+
+  function savePageSize(size) {
+    try {
+      localStorage.setItem(
+        PAGE_SIZE_STORAGE_KEY,
+        size === 0 ? 'all' : String(size)
+      );
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  function getEffectivePageSize(totalCount) {
+    return state.sessionFilter.pageSize === 0
+      ? Math.max(1, totalCount)
+      : Math.max(1, state.sessionFilter.pageSize);
+  }
+
+  function buildPaginationWindow(currentPage, totalPages) {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+    }
+    const pages = new Set([1, totalPages]);
+    for (
+      let p = Math.max(1, currentPage - 1);
+      p <= Math.min(totalPages, currentPage + 1);
+      p += 1
+    ) {
+      pages.add(p);
+    }
+    const sorted = Array.from(pages).sort((a, b) => a - b);
+    const out = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+      const cur = sorted[i];
+      if (i > 0) {
+        const prev = sorted[i - 1];
+        if (cur - prev === 2) {
+          out.push(prev + 1);
+        } else if (cur - prev > 2) {
+          out.push('...');
+        }
+      }
+      out.push(cur);
+    }
+    return out;
+  }
+
+  function syncFocusedQuestionPage(s) {
+    const filtered = getFilteredSessionQuestions(s);
+    const pos = filtered.findIndex(
+      (q) => q.index === state.sessionFilter.focusedIndex
+    );
+    if (pos !== -1) {
+      const effSize = getEffectivePageSize(filtered.length);
+      state.sessionFilter.page = Math.floor(pos / effSize) + 1;
+    }
+  }
+
+  function getSessionStickyOffset() {
+    const topbar = document.querySelector('.topbar');
+    const sessionBar = document.querySelector('.sticky-session-bar');
+    const topbarHeight = topbar ? topbar.getBoundingClientRect().height : 0;
+    let stickyBottom = topbarHeight;
+    if (sessionBar) {
+      const cssTop =
+        Number.parseFloat(window.getComputedStyle(sessionBar).top) || 0;
+      stickyBottom = Math.max(
+        stickyBottom,
+        cssTop + sessionBar.getBoundingClientRect().height
+      );
+    }
+    return Math.ceil(stickyBottom + 12);
   }
 
   function formatCheckinDate(isoDate) {
@@ -177,12 +284,6 @@
     if (status === 'before') return 'badge-green';
     if (status === 'on_time') return 'badge-blue';
     return 'badge-amber';
-  }
-
-  function getCheckinIcon(status) {
-    if (status === 'before') return '🌅';
-    if (status === 'on_time') return '⏰';
-    return '☀️';
   }
 
   function getCheckinShortLabel(status) {
@@ -221,14 +322,62 @@
     }
   }
 
+  function updateNavbarTasks() {
+    const taskBtn = document.getElementById('navTaskBtn');
+    const badgeEl = document.getElementById('navTaskBadge');
+    if (!taskBtn) return;
+    taskBtn.classList.toggle('nav-active', state.view === 'tasks');
+    const summary =
+      (state.tasksData && state.tasksData.summary) || state.tasksBadge || null;
+    const count = summary ? Number(summary.badgeCount || 0) : 0;
+    taskBtn.title =
+      count > 0
+        ? `Lịch học & Task ôn tập (${count} thông báo cần chú ý)`
+        : 'Lịch học & Task ôn tập hàng ngày';
+    taskBtn.setAttribute(
+      'aria-label',
+      count > 0 ? `Task và Lịch ôn tập (${count} thông báo)` : 'Task và Lịch ôn tập'
+    );
+    if (!badgeEl) return;
+    badgeEl.hidden = !(count > 0);
+    badgeEl.textContent = '';
+  }
+
+  function updateNavbarMedia() {
+    const mediaBtn = document.getElementById('navMediaBtn');
+    const dotEl = document.getElementById('navMediaDot');
+    if (!mediaBtn) return;
+    mediaBtn.classList.toggle('nav-active', state.view === 'media');
+    if (dotEl) {
+      dotEl.hidden = !(state.mediaActiveCount > 0);
+    }
+  }
+
+  async function refreshTaskBadge() {
+    try {
+      const summary = await api('/api/tasks/badge');
+      state.tasksBadge = summary;
+      if (state.tasksData) {
+        state.tasksData.summary = summary;
+      }
+      updateNavbarTasks();
+    } catch {
+      // Ignore badge refresh error on secondary routes
+    }
+  }
+
   function updateNavbarFlame() {
     const flameBtn = document.getElementById('navCheckinBtn');
     const countEl = document.getElementById('navStreakCount');
     const homeBtn = document.getElementById('navHomeBtn');
     const adminBtn = document.getElementById('navAdminBtn');
+    const settingsBtn = document.getElementById('navSettingsBtn');
 
     if (homeBtn) homeBtn.classList.toggle('nav-active', state.view === 'home');
     if (adminBtn) adminBtn.classList.toggle('nav-active', state.view === 'admin');
+    if (settingsBtn) settingsBtn.classList.toggle('nav-has-active', state.view === 'admin');
+    updateNavbarTasks();
+    updateNavbarMedia();
 
     if (!flameBtn || !countEl) return;
     flameBtn.classList.toggle('nav-active', state.view === 'checkins');
@@ -269,6 +418,76 @@
     await loadCheckins();
     window.history.replaceState(null, '', '/checkins');
     render();
+    refreshTaskBadge();
+  }
+
+  async function fetchTasksOverview(rangeOpts) {
+    const range = rangeOpts || state.tasksRange;
+    const params = new URLSearchParams();
+    if (range && range.from) params.set('from', range.from);
+    if (range && range.to) params.set('to', range.to);
+    const qs = params.toString();
+    const overview = await api(qs ? `/api/tasks?${qs}` : '/api/tasks');
+    state.tasksData = overview;
+    state.tasksBadge = overview.summary || null;
+    if (overview.range) {
+      state.tasksRange = overview.range;
+    }
+    return overview;
+  }
+
+  async function openTasks(rangeOpts) {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    state.view = 'tasks';
+    const tasksPromise = fetchTasksOverview(rangeOpts);
+    const subjectsPromise =
+      state.subjects && state.subjects.length > 0
+        ? Promise.resolve(null)
+        : api('/api/subjects');
+    const [, subjRes] = await Promise.all([tasksPromise, subjectsPromise]);
+    if (subjRes && Array.isArray(subjRes.subjects)) {
+      state.subjects = subjRes.subjects;
+    }
+    window.history.replaceState(null, '', '/tasks');
+    render();
+  }
+
+  async function openMedia() {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    state.view = 'media';
+    const [cfgRes, jobsRes] = await Promise.all([
+      api('/api/media/config'),
+      api('/api/media/jobs'),
+    ]);
+    state.mediaConfig = cfgRes || null;
+    state.mediaJobs = (jobsRes && jobsRes.jobs) || [];
+    state.mediaActiveCount = (jobsRes && jobsRes.activeCount) || 0;
+    window.history.replaceState(null, '', '/media');
+    render();
+    refreshTaskBadge();
+  }
+
+  function renderMedia() {
+    if (!window.QuizMedia || typeof window.QuizMedia.renderMediaView !== 'function') {
+      root.innerHTML = '<div class="card">Không tải được giao diện xử lý Media.</div>';
+      return;
+    }
+    window.QuizMedia.renderMediaView(
+      root,
+      {
+        config: state.mediaConfig,
+        jobs: state.mediaJobs,
+      },
+      {
+        onActiveCountChange: (count) => {
+          state.mediaActiveCount = count;
+          updateNavbarMedia();
+        },
+        onToast: showToast,
+      }
+    );
   }
 
   async function loadHome() {
@@ -285,6 +504,7 @@
     state.checkins = checkinRes || null;
     window.history.replaceState(null, '', '/');
     render();
+    refreshTaskBadge();
   }
 
   async function loadSubject(slug) {
@@ -313,34 +533,86 @@
     render();
   }
 
+  async function openSqlLab(slug) {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    if (slug !== SQL_LAB_SUBJECT_SLUG) {
+      await loadSubject(slug);
+      return;
+    }
+    if (!state.sqlLabData || state.sqlLabSubjectSlug !== slug) {
+      state.sqlLabData = await api(`/api/subjects/${encodeURIComponent(slug)}/sql-lab`);
+      state.sqlLabSubjectSlug = slug;
+    }
+    state.view = 'sql-lab';
+    window.history.replaceState(null, '', `/subjects/${encodeURIComponent(slug)}/sql-lab`);
+    render();
+  }
+
+  async function openAudioReview(slug) {
+    clearTimer();
+    state.mobilePaletteOpen = false;
+    if (slug !== AUDIO_REVIEW_SUBJECT_SLUG) {
+      await loadSubject(slug);
+      return;
+    }
+    state.audioReviewData = await api(
+      `/api/subjects/${encodeURIComponent(slug)}/audio-review`
+    );
+    state.audioReviewSubjectSlug = slug;
+    state.view = 'audio-review';
+    window.history.replaceState(
+      null,
+      '',
+      `/subjects/${encodeURIComponent(slug)}/audio-review`
+    );
+    render();
+  }
+
+  function applyOpenedSession(session, opts = {}) {
+    const preserveFilter = Boolean(opts && opts.preserveFilter);
+    state.currentSession = session;
+    state.pendingMulti = {};
+    state.revealedQuestions = new Set();
+    state.mobilePaletteOpen = false;
+    if (!preserveFilter) {
+      state.sessionFilter = {
+        search: '',
+        onlyWrong: false,
+        onlyUnanswered: false,
+        chapterId: 'all',
+        page: 1,
+        pageSize: getSavedPageSize(),
+        customPageSizeOpen: false,
+        focusedIndex: 1,
+      };
+    }
+    state.view = 'session';
+    window.history.replaceState(null, '', '/session');
+  }
+
   async function startSession(payload) {
     const session = await api('/api/sessions', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    state.currentSession = session;
-    state.pendingMulti = {};
-    state.revealedQuestions = new Set();
-    state.mobilePaletteOpen = false;
-    state.sessionFilter = {
-      search: '',
-      onlyWrong: false,
-      onlyUnanswered: false,
-      chapterId: 'all',
-      page: 1,
-      pageSize: 50,
-      focusedIndex: 1,
-    };
-    state.view = 'session';
-    window.history.replaceState(null, '', `/sessions/${encodeURIComponent(session.id)}`);
+    applyOpenedSession(session);
     if (session.checkin) {
       const ck = session.checkin;
       const toastType = ck.status === 'after' ? 'warning' : 'success';
       const firstNote = ck.isFirstOfDay ? ' (lượt đầu trong ngày)' : '';
-      const msg = `${getCheckinIcon(ck.status)} Đã check-in lúc ${ck.localTime.slice(0, 5)}${firstNote}: ${ck.statusLabel} (${ck.deltaLabel}).`;
-      state.toast = { type: toastType, message: msg };
-      scheduleToastClear(msg);
+      const msg = `Đã check-in lúc ${ck.localTime.slice(0, 5)}${firstNote}: ${ck.statusLabel} (${ck.deltaLabel}).`;
+      showToast(toastType, msg);
     }
+    startSessionTimer();
+    render();
+    refreshCheckinBadge();
+  }
+
+  async function loadCurrentSession(opts = {}) {
+    clearTimer();
+    const session = await api('/api/session/current');
+    applyOpenedSession(session, opts);
     startSessionTimer();
     render();
     refreshCheckinBadge();
@@ -348,11 +620,11 @@
 
   async function loadSession(sessionId) {
     clearTimer();
-    state.mobilePaletteOpen = false;
-    state.currentSession = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
-    state.pendingMulti = {};
-    state.revealedQuestions = new Set();
-    state.view = 'session';
+    const session = await api('/api/session/open', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    });
+    applyOpenedSession(session);
     startSessionTimer();
     render();
     refreshCheckinBadge();
@@ -376,12 +648,13 @@
       if (remaining <= 0) {
         clearTimer();
         try {
-          state.currentSession = await api(`/api/sessions/${encodeURIComponent(state.currentSession.id)}/submit`, {
+          state.currentSession = await api('/api/session/submit', {
             method: 'POST',
           });
+          if (window.QuizDialog) window.QuizDialog.closeActive();
           render();
         } catch {
-          await loadSession(state.currentSession.id);
+          await loadCurrentSession({ preserveFilter: true });
         }
       }
     }, 1000);
@@ -401,17 +674,6 @@
     render();
   }
 
-  function renderToast() {
-    if (!state.toast) return '';
-    const cls =
-      state.toast.type === 'error'
-        ? 'alert-error'
-        : state.toast.type === 'warning'
-          ? 'alert-warning'
-          : 'alert-success';
-    return `<div class="alert ${cls}">${escapeHtml(state.toast.message)}</div>`;
-  }
-
   function renderHome() {
     const cardsHtml = state.subjects
       .map((s) => {
@@ -423,20 +685,37 @@
               <div class="badges" style="margin-bottom:8px;">
                 <span class="badge badge-blue">${s.quizCount} bộ đề</span>
                 <span class="badge">${s.questionCount} câu hỏi</span>
+                ${s.slug === AUDIO_REVIEW_SUBJECT_SLUG ? '<span class="badge badge-purple">46 bài nghe tự luận</span>' : ''}
                 ${s.attemptedQuestionCount > 0 ? `<span class="badge badge-green">Đã ôn: ${s.attemptedQuestionCount}</span>` : ''}
                 ${s.wrongQuestionCount > 0 ? `<span class="badge badge-red">Đang sai: ${s.wrongQuestionCount}</span>` : ''}
               </div>
               <p class="muted" style="margin:0;">
-                ${hasQuiz ? 'Sẵn sàng ôn tập, thi thử và tạo đề ngẫu nhiên.' : 'Chưa có bộ đề. Bạn có thể thêm file .md vào quiz_doc hoặc upload ở trang Quản trị.'}
+                ${
+                  hasQuiz
+                    ? 'Sẵn sàng ôn tập, thi thử và tạo đề ngẫu nhiên.'
+                    : s.slug === AUDIO_REVIEW_SUBJECT_SLUG
+                      ? 'Sẵn sàng nghe ôn 46 bài tự luận Hệ điều hành (Audio Review).'
+                      : 'Chưa có bộ đề. Bạn có thể thêm file .md vào quiz_doc hoặc upload ở trang Quản trị.'
+                }
               </p>
             </div>
-            <div class="form-row" style="margin-top:8px;">
+            <div class="form-row">
               <button class="btn btn-primary btn-sm" data-open-subject="${escapeHtml(s.slug)}">
                 ${hasQuiz ? 'Vào học / Làm đề' : 'Xem môn học'}
               </button>
               ${
                 s.slug === TIMELINE_SUBJECT_SLUG
-                  ? `<button class="btn btn-timeline btn-sm" data-open-timeline="${escapeHtml(s.slug)}">📜 Timeline &amp; Đại hội</button>`
+                  ? `<button class="btn btn-timeline btn-sm" data-open-timeline="${escapeHtml(s.slug)}">Timeline &amp; Đại hội</button>`
+                  : ''
+              }
+              ${
+                s.slug === SQL_LAB_SUBJECT_SLUG
+                  ? `<button class="btn btn-sqllab btn-sm" data-open-sqllab="${escapeHtml(s.slug)}">Thực hành SQL</button>`
+                  : ''
+              }
+              ${
+                s.slug === AUDIO_REVIEW_SUBJECT_SLUG
+                  ? `<button class="btn btn-audiorev btn-sm" data-open-audiorev="${escapeHtml(s.slug)}">Nghe ôn Tự luận</button>`
                   : ''
               }
               ${
@@ -486,7 +765,7 @@
                                 <span class="muted">· ${escapeHtml(formatShortDate(h.checkin.checkinDate))}</span>
                               </div>
                               <span class="badge ${getCheckinBadgeClass(h.checkin.status)}" style="margin-top:4px;">
-                                ${getCheckinIcon(h.checkin.status)} ${escapeHtml(getCheckinShortLabel(h.checkin.status))}
+                                ${escapeHtml(getCheckinShortLabel(h.checkin.status))}
                               </span>
                             `
                             : '—'
@@ -494,14 +773,14 @@
                       </td>
                       <td class="col-nowrap">${h.answeredCount}/${h.totalQuestions} câu</td>
                       <td class="col-nowrap">${h.score !== null ? `<strong>${h.score} / 10</strong>` : '—'}</td>
-                      <td class="col-nowrap">${h.submittedAt ? '<span class="badge badge-green">✓ Hoàn thành</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
+                      <td class="col-nowrap">${h.submittedAt ? '<span class="badge badge-green">Hoàn thành</span>' : '<span class="badge badge-amber">Đang làm</span>'}</td>
                       <td class="col-actions">
                         <div class="history-actions">
                           ${
                             h.submittedAt
                               ? `<button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">Xem chi tiết</button>`
                               : `
-                                <button class="btn btn-success btn-sm" data-finish-session="${escapeHtml(h.id)}">✓ Hoàn thành</button>
+                                <button class="btn btn-success btn-sm" data-finish-session="${escapeHtml(h.id)}">Hoàn thành</button>
                                 <button class="btn btn-outline btn-sm" data-open-session="${escapeHtml(h.id)}">Tiếp tục</button>
                               `
                           }
@@ -518,7 +797,6 @@
         `;
 
     root.innerHTML = `
-      ${renderToast()}
       <div class="section-header" style="margin-top:0;">
         <div>
           <h2>Danh sách môn học</h2>
@@ -553,6 +831,20 @@
         );
       };
     });
+    root.querySelectorAll('[data-open-sqllab]').forEach((btn) => {
+      btn.onclick = () => {
+        openSqlLab(btn.getAttribute('data-open-sqllab')).catch((err) =>
+          showToast('error', err.message)
+        );
+      };
+    });
+    root.querySelectorAll('[data-open-audiorev]').forEach((btn) => {
+      btn.onclick = () => {
+        openAudioReview(btn.getAttribute('data-open-audiorev')).catch((err) =>
+          showToast('error', err.message)
+        );
+      };
+    });
     root.querySelectorAll('[data-review-subject-wrong]').forEach((btn) => {
       btn.onclick = () =>
         startSession({
@@ -569,26 +861,31 @@
       btn.onclick = async () => {
         const sid = btn.getAttribute('data-finish-session');
         const target = state.history.find((x) => x.id === sid);
-        if (
-          target &&
-          target.answeredCount < target.totalQuestions &&
-          !confirm(
-            `Phiên này mới làm ${target.answeredCount}/${target.totalQuestions} câu. Xác nhận hoàn thành và chốt điểm ngay?`
-          )
-        ) {
-          return;
+        if (target && target.answeredCount < target.totalQuestions) {
+          const confirmed = await window.QuizDialog.confirm({
+            tone: 'success',
+            badge: 'Hoàn thành',
+            title: 'Xác nhận hoàn thành bài',
+            message: `Phiên này mới làm ${target.answeredCount}/${target.totalQuestions} câu.`,
+            detail: 'Nếu hoàn thành ngay, hệ thống sẽ chốt điểm dựa trên các câu bạn đã chọn.',
+            confirmText: 'Hoàn thành & chốt điểm',
+            cancelText: 'Làm tiếp',
+          });
+          if (!confirmed) return;
         }
         btn.disabled = true;
         try {
-          const res = await api(`/api/sessions/${encodeURIComponent(sid)}/submit`, {
+          const res = await api('/api/session/submit', {
             method: 'POST',
+            body: JSON.stringify({ sessionId: sid }),
           });
           if (target) {
             target.submittedAt = res.submittedAt;
             target.score = res.score;
             target.answeredCount = res.answeredCount;
           }
-          showToast('success', `✓ Đã hoàn thành bài làm — Điểm: ${res.score} / 10`);
+          render();
+          showToast('success', `Đã hoàn thành bài làm — Điểm: ${res.score} / 10`);
         } catch (err) {
           btn.disabled = false;
           showToast('error', err.message);
@@ -598,10 +895,22 @@
     root.querySelectorAll('[data-delete-session]').forEach((btn) => {
       btn.onclick = async () => {
         const sid = btn.getAttribute('data-delete-session');
-        if (!confirm('Bạn có chắc muốn xóa lần làm bài / ca thi này?')) return;
+        const confirmed = await window.QuizDialog.confirm({
+          tone: 'danger',
+          badge: 'Xóa dữ liệu',
+          title: 'Xóa phiên làm bài',
+          message: 'Bạn có chắc muốn xóa lần làm bài / ca thi này khỏi lịch sử?',
+          confirmText: 'Xóa phiên',
+          cancelText: 'Hủy',
+        });
+        if (!confirmed) return;
         try {
-          await api(`/api/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+          await api('/api/session/delete', {
+            method: 'POST',
+            body: JSON.stringify({ sessionId: sid }),
+          });
           state.history = state.history.filter((x) => x.id !== sid);
+          render();
           showToast('success', 'Đã xóa phiên làm bài.');
         } catch (err) {
           showToast('error', err.message);
@@ -612,11 +921,21 @@
     const clearHistBtn = document.getElementById('clearHistoryBtn');
     if (clearHistBtn) {
       clearHistBtn.onclick = async () => {
-        if (!confirm('Xóa toàn bộ lịch sử các ca thi/lần làm bài gần đây? (Thống kê câu hay sai vẫn được giữ lại)')) {
-          return;
-        }
+        const confirmed = await window.QuizDialog.confirm({
+          tone: 'danger',
+          badge: 'Xóa lịch sử',
+          title: 'Xóa toàn bộ lịch sử làm bài',
+          message: 'Xóa toàn bộ lịch sử các ca thi / lần làm bài gần đây?',
+          detail: 'Thống kê câu hay sai để ôn tập lại vẫn được giữ nguyên.',
+          confirmText: 'Xóa lịch sử',
+          cancelText: 'Hủy',
+        });
+        if (!confirmed) return;
         try {
-          await api('/api/history', { method: 'DELETE' });
+          await api('/api/history/clear', {
+            method: 'POST',
+            body: JSON.stringify({ resetStats: false }),
+          });
           await loadHome();
           showToast('success', 'Đã xóa toàn bộ lịch sử làm bài.');
         } catch (err) {
@@ -628,11 +947,21 @@
     const clearAllBtn = document.getElementById('clearAllProgressBtn');
     if (clearAllBtn) {
       clearAllBtn.onclick = async () => {
-        if (!confirm('Đặt lại TOÀN BỘ lịch sử làm bài và thống kê câu đã ôn / câu sai của bạn về 0?')) {
-          return;
-        }
+        const confirmed = await window.QuizDialog.confirm({
+          tone: 'danger',
+          badge: 'Cảnh báo',
+          title: 'Đặt lại toàn bộ tiến độ',
+          message: 'Đặt lại TOÀN BỘ lịch sử làm bài và thống kê câu đã ôn / câu sai của bạn về 0?',
+          detail: 'Thao tác này không thể hoàn tác.',
+          confirmText: 'Đặt lại tất cả',
+          cancelText: 'Hủy',
+        });
+        if (!confirmed) return;
         try {
-          await api('/api/history?resetStats=true', { method: 'DELETE' });
+          await api('/api/history/clear', {
+            method: 'POST',
+            body: JSON.stringify({ resetStats: true }),
+          });
           await loadHome();
           showToast('success', 'Đã đặt lại toàn bộ lịch sử và tiến độ ôn tập.');
         } catch (err) {
@@ -674,14 +1003,14 @@
                       <td><span class="checkin-time"><strong>${escapeHtml(log.localTime)}</strong></span></td>
                       <td>
                         <span class="badge ${getCheckinBadgeClass(log.status)}">
-                          ${getCheckinIcon(log.status)} ${escapeHtml(log.statusLabel)}
+                          ${escapeHtml(log.statusLabel)}
                         </span>
                         <div class="muted" style="font-size:0.78rem; margin-top:3px;">${escapeHtml(log.deltaLabel)}</div>
                       </td>
                       <td>
                         <div>
                           <span class="badge ${log.source === 'manual' ? 'badge-green' : 'badge-blue'}" style="margin-bottom:4px;">
-                            ${log.source === 'manual' ? '👆 Ấn nút' : '📝 Vào bài'}
+                            ${log.source === 'manual' ? 'Ấn nút' : 'Vào bài'}
                           </span>
                         </div>
                         <strong>${escapeHtml(log.subjectName)}</strong><br />
@@ -700,11 +1029,10 @@
         `;
 
     root.innerHTML = `
-      ${renderToast()}
       <div class="section-header" style="margin-top:0;">
         <div>
           <button class="btn btn-outline btn-sm" id="backFromCheckinsBtn">← Về trang chủ</button>
-          <h2 style="margin-top:10px;">🔥 Check-in học sớm 8h sáng</h2>
+          <h2 style="margin-top:10px;">Check-in học sớm 8h sáng</h2>
         </div>
       </div>
 
@@ -715,8 +1043,8 @@
               <span class="badge badge-blue">Mốc chuẩn ${escapeHtml(ck.targetTime)} sáng</span>
               ${
                 todayCk
-                  ? `<span class="badge ${getCheckinBadgeClass(todayCk.status)}">${getCheckinIcon(todayCk.status)} Hôm nay: ${escapeHtml(todayCk.statusLabel)} (${escapeHtml(todayCk.localTime.slice(0, 5))})</span>`
-                  : `<span class="badge badge-amber">⏰ Hôm nay chưa check-in</span>`
+                  ? `<span class="badge ${getCheckinBadgeClass(todayCk.status)}">Hôm nay: ${escapeHtml(todayCk.statusLabel)} (${escapeHtml(todayCk.localTime.slice(0, 5))})</span>`
+                  : `<span class="badge badge-amber">Hôm nay chưa check-in</span>`
               }
               <span class="badge">Giờ VN: <span class="checkin-time" style="margin-left:4px;">${escapeHtml(ck.serverNowLocal.slice(0, 5))}</span></span>
             </div>
@@ -727,8 +1055,8 @@
             <div class="checkin-cta-row">
               ${
                 todayCk
-                  ? `<button class="btn btn-checkin-done" id="manualCheckinBtn" disabled>✓ Đã check-in hôm nay lúc ${escapeHtml(todayCk.localTime.slice(0, 5))} (${escapeHtml(todayCk.statusLabel)})</button>`
-                  : `<button class="btn btn-checkin-now" id="manualCheckinBtn">🔥 Ấn Check-in ngay (${escapeHtml(ck.serverNowLocal.slice(0, 5))})</button>`
+                  ? `<button class="btn btn-checkin-done" id="manualCheckinBtn" disabled>Đã check-in hôm nay lúc ${escapeHtml(todayCk.localTime.slice(0, 5))} (${escapeHtml(todayCk.statusLabel)})</button>`
+                  : `<button class="btn btn-checkin-now" id="manualCheckinBtn">Ấn Check-in ngay (${escapeHtml(ck.serverNowLocal.slice(0, 5))})</button>`
               }
               <button class="btn btn-outline btn-sm" id="goStudyFromCheckinBtn">Vào chọn đề làm bài</button>
             </div>
@@ -736,7 +1064,7 @@
 
           <div class="checkin-stats">
             <div class="checkin-stat">
-              <div class="checkin-stat-val">🔥 ${ck.streak.current} ngày</div>
+              <div class="checkin-stat-val">${ck.streak.current} ngày</div>
               <div class="checkin-stat-label">Chuỗi dậy sớm (kỷ lục: ${ck.streak.best})</div>
             </div>
             <div class="checkin-stat">
@@ -791,11 +1119,12 @@
           }
           const c = res.checkin;
           const toastType = c.status === 'after' ? 'warning' : 'success';
+          render();
           showToast(
             toastType,
             res.alreadyCheckedIn
               ? `Hôm nay bạn đã check-in từ ${c.localTime.slice(0, 5)} (${c.statusLabel}).`
-              : `${getCheckinIcon(c.status)} Check-in thành công lúc ${c.localTime.slice(0, 5)} (${c.statusLabel} • ${c.deltaLabel})!`
+              : `Check-in thành công lúc ${c.localTime.slice(0, 5)} (${c.statusLabel} • ${c.deltaLabel})!`
           );
         } catch (err) {
           manualBtn.disabled = false;
@@ -849,7 +1178,11 @@
       quizzes.length === 0
         ? `
           <div class="card">
-            <p style="margin-top:0;">Môn <strong>${escapeHtml(subject.name)}</strong> chưa có bộ đề nào.</p>
+            <p style="margin-top:0;">${
+              subject.slug === AUDIO_REVIEW_SUBJECT_SLUG
+                ? `Môn <strong>${escapeHtml(subject.name)}</strong> hiện dùng thư viện 46 bài Nghe ôn Tự luận ở khung phía trên (chưa có bộ đề trắc nghiệm .md).`
+                : `Môn <strong>${escapeHtml(subject.name)}</strong> chưa có bộ đề nào.`
+            }</p>
             <button class="btn btn-primary btn-sm" id="goUploadFromSubjectBtn">Mở trang Quản trị để thêm đề .md</button>
           </div>
         `
@@ -984,7 +1317,6 @@
             .join('');
 
     root.innerHTML = `
-      ${renderToast()}
       <div class="subject-page-header">
         <div class="subject-page-left">
           <button class="btn btn-outline btn-sm" id="backHomeBtn">← Tất cả môn học</button>
@@ -1010,13 +1342,47 @@
           ? `
             <div class="card tl-entry-banner">
               <div class="tl-entry-main">
-                <h3 style="margin:0 0 3px;">📜 Timeline &amp; Ôn nhanh Lịch sử Đảng</h3>
+                <h3 style="margin:0 0 3px;">Timeline &amp; Ôn nhanh Lịch sử Đảng</h3>
                 <p class="muted" style="margin:0;">
                   67 mốc lịch sử (1858–2026) • 13 kỳ Đại hội I–XIII • 6 bảng chống nhầm &amp; Flashcard liên kết ${totalQuestionsInSubject} câu hỏi.
                 </p>
               </div>
               <div class="tl-entry-actions">
                 <button type="button" class="btn btn-timeline btn-sm" data-subject-timeline-tab="timeline">Mở Timeline →</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
+      ${
+        subject.slug === SQL_LAB_SUBJECT_SLUG
+          ? `
+            <div class="card sql-entry-banner">
+              <div class="tl-entry-main">
+                <h3 style="margin:0 0 3px;">Thực hành SQL Server (T-SQL Hybrid Lab)</h3>
+                <p class="muted" style="margin:0;">
+                  5 bộ CSDL mẫu (Sinh viên, Nhân sự, Bán hàng, Xưởng – Máy, Sự kiện) • 39 bài tập tự chấm từ SELECT, JOIN, GROUP BY, DDL ràng buộc đến Procedure/Trigger trên SQL Server.
+                </p>
+              </div>
+              <div class="tl-entry-actions">
+                <button type="button" class="btn btn-sqllab btn-sm" id="openSubjectSqlLabBtn">Mở phòng thực hành SQL →</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
+      ${
+        subject.slug === AUDIO_REVIEW_SUBJECT_SLUG
+          ? `
+            <div class="card ar-entry-banner">
+              <div class="tl-entry-main">
+                <h3 style="margin:0 0 3px;">Nghe ôn Tự luận — Hệ điều hành (Audio Review)</h3>
+                <p class="muted" style="margin:0;">
+                  46 bài nghe tổng hợp theo đề thi tự luận (Loại 1 điểm 1.1–1.20, Loại 2 điểm 2.1–2.22, 5 chuyên đề &amp; 2 bài tổng hợp dài) kèm chỉnh tốc độ phát và đánh dấu đã thuộc.
+                </p>
+              </div>
+              <div class="tl-entry-actions">
+                <button type="button" class="btn btn-audiorev btn-sm" id="openSubjectAudioRevBtn">Mở bài nghe ôn tập →</button>
               </div>
             </div>
           `
@@ -1034,6 +1400,18 @@
         ).catch((err) => showToast('error', err.message));
       };
     });
+    const openSqlBtn = document.getElementById('openSubjectSqlLabBtn');
+    if (openSqlBtn) {
+      openSqlBtn.onclick = () => {
+        openSqlLab(subject.slug).catch((err) => showToast('error', err.message));
+      };
+    }
+    const openAudioRevBtn = document.getElementById('openSubjectAudioRevBtn');
+    if (openAudioRevBtn) {
+      openAudioRevBtn.onclick = () => {
+        openAudioReview(subject.slug).catch((err) => showToast('error', err.message));
+      };
+    }
     const goUpBtn = document.getElementById('goUploadFromSubjectBtn');
     if (goUpBtn) goUpBtn.onclick = openAdmin;
 
@@ -1217,11 +1595,11 @@
 
   function renderSessionBadgesHtml(s) {
     const checkinBadge = s.checkin
-      ? `<span class="badge ${getCheckinBadgeClass(s.checkin.status)}" title="Bắt đầu lúc ${escapeHtml(s.checkin.localTime)} (${escapeHtml(s.checkin.deltaLabel)})">${getCheckinIcon(s.checkin.status)} ${escapeHtml(s.checkin.localTime.slice(0, 5))} • ${escapeHtml(getCheckinShortLabel(s.checkin.status))}</span>`
+      ? `<span class="badge ${getCheckinBadgeClass(s.checkin.status)}" title="Bắt đầu lúc ${escapeHtml(s.checkin.localTime)} (${escapeHtml(s.checkin.deltaLabel)})">${escapeHtml(s.checkin.localTime.slice(0, 5))} • ${escapeHtml(getCheckinShortLabel(s.checkin.status))}</span>`
       : '';
     return `
       <span class="badge badge-blue">${formatModeLabel(s.mode)}</span>
-      ${s.submittedAt ? '<span class="badge badge-green">✓ Hoàn thành</span>' : ''}
+      ${s.submittedAt ? '<span class="badge badge-green">Hoàn thành</span>' : ''}
       ${checkinBadge}
       <span class="badge">Đã làm: ${s.answeredCount}/${s.totalQuestions}</span>
       ${s.correctCount !== null ? `<span class="badge badge-green">Đúng: ${s.correctCount}</span>` : ''}
@@ -1236,7 +1614,7 @@
     const allRevealed =
       unpicked.length > 0 &&
       unpicked.every((q) => state.revealedQuestions.has(q.questionId));
-    btn.textContent = allRevealed ? '🙈 Ẩn tất cả đáp án' : '👁 Hiện tất cả đáp án';
+    btn.textContent = allRevealed ? 'Ẩn tất cả đáp án' : 'Hiện tất cả đáp án';
   }
 
   function renderQuestionCardInner(q, s) {
@@ -1282,7 +1660,7 @@
             <span class="opt-content">${renderMarkdown(opt.textMd)}</span>
             ${
               imgMatch
-                ? `<span class="img-zoom-btn" role="button" tabindex="0" data-zoom-src="${escapeHtml(imgMatch[1])}" title="Phóng to sơ đồ">🔍</span>`
+                ? `<span class="img-zoom-btn" role="button" tabindex="0" data-zoom-src="${escapeHtml(imgMatch[1])}" title="Phóng to sơ đồ">Phóng to</span>`
                 : ''
             }
           </button>
@@ -1303,10 +1681,10 @@
           <div class="feedback ${ok ? 'ok' : 'err'}">
             <div><strong>${
               ok
-                ? '✓ Chính xác!'
+                ? 'Chính xác!'
                 : q.pickedOptionIds.length === 0
-                  ? `✕ Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
-                  : `✕ Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
+                  ? `Chưa chọn đáp án. Đáp án đúng: ${escapeHtml(correctDisplayKeys)}`
+                  : `Chưa đúng. Đáp án đúng là: ${escapeHtml(correctDisplayKeys)}`
             }</strong></div>
             ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
           </div>
@@ -1314,7 +1692,7 @@
       } else if (isManuallyRevealed) {
         feedbackHtml = `
           <div class="feedback info">
-            <div><strong>👁 Đáp án đúng: ${escapeHtml(correctDisplayKeys)}</strong></div>
+            <div><strong>Đáp án đúng: ${escapeHtml(correctDisplayKeys)}</strong></div>
             ${q.refMd ? `<div style="margin-top:6px;"><em>Căn cứ:</em> ${renderMarkdown(q.refMd)}</div>` : ''}
           </div>
         `;
@@ -1335,7 +1713,7 @@
       }
       ${
         isRevealMode && !isSubmitted && q.pickedOptionIds.length === 0
-          ? `<div class="q-reveal-row"><button type="button" class="btn btn-outline btn-sm" data-toggle-reveal="${q.questionId}">${isManuallyRevealed ? '🙈 Ẩn đáp án' : '👁 Hiển thị đáp án'}</button></div>`
+          ? `<div class="q-reveal-row"><button type="button" class="btn btn-outline btn-sm" data-toggle-reveal="${q.questionId}">${isManuallyRevealed ? 'Ẩn đáp án' : 'Hiển thị đáp án'}</button></div>`
           : ''
       }
       ${feedbackHtml}
@@ -1468,11 +1846,13 @@
     const isRevealMode = s.mode === 'practice_reveal';
     const isSubmitted = Boolean(s.submittedAt);
     const filtered = getFilteredSessionQuestions(s);
-    const totalPages = Math.max(1, Math.ceil(filtered.length / state.sessionFilter.pageSize));
+    const effectivePageSize = getEffectivePageSize(filtered.length);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / effectivePageSize));
     if (state.sessionFilter.page > totalPages) state.sessionFilter.page = totalPages;
+    if (state.sessionFilter.page < 1) state.sessionFilter.page = 1;
 
-    const startIdx = (state.sessionFilter.page - 1) * state.sessionFilter.pageSize;
-    const pageItems = filtered.slice(startIdx, startIdx + state.sessionFilter.pageSize);
+    const startIdx = (state.sessionFilter.page - 1) * effectivePageSize;
+    const pageItems = filtered.slice(startIdx, startIdx + effectivePageSize);
 
     const remainingMs = s.expiresAt ? Date.parse(s.expiresAt) - Date.now() : 0;
 
@@ -1551,18 +1931,70 @@
       })
       .join('');
 
-    const pagesHtml =
-      totalPages > 1
-        ? Array.from({ length: totalPages }, (_, idx) => idx + 1)
-            .map(
-              (p) =>
-                `<button class="page-btn ${p === state.sessionFilter.page ? 'active' : ''}" data-page="${p}">${p}</button>`
-            )
-            .join('')
-        : '';
+    function renderPaginationBar(position) {
+      if (filtered.length === 0) return '';
+      const page = state.sessionFilter.page;
+      const fromItem = startIdx + 1;
+      const toItem = Math.min(filtered.length, startIdx + pageItems.length);
+      const isCustomValue =
+        state.sessionFilter.pageSize > 0 &&
+        !PAGE_SIZE_PRESETS.includes(state.sessionFilter.pageSize);
+      const showCustomInput =
+        Boolean(state.sessionFilter.customPageSizeOpen) || isCustomValue;
+      const selectValue = showCustomInput
+        ? 'custom'
+        : state.sessionFilter.pageSize === 0
+          ? 'all'
+          : String(state.sessionFilter.pageSize);
+      const presetOptions = PAGE_SIZE_PRESETS.map(
+        (n) =>
+          `<option value="${n}" ${selectValue === String(n) ? 'selected' : ''}>${n} câu</option>`
+      ).join('');
+
+      const windowPages =
+        totalPages > 1 ? buildPaginationWindow(page, totalPages) : [];
+      const navHtml =
+        totalPages > 1
+          ? `
+            <div class="pagination-nav">
+              <button type="button" class="page-btn page-nav-btn" data-page="${page - 1}" data-pos="${position}" ${page <= 1 ? 'disabled' : ''}>Trước</button>
+              ${windowPages
+                .map((item) =>
+                  item === '...'
+                    ? '<span class="page-ellipsis" aria-hidden="true">...</span>'
+                    : `<button type="button" class="page-btn ${item === page ? 'active' : ''}" data-page="${item}" data-pos="${position}">${item}</button>`
+                )
+                .join('')}
+              <button type="button" class="page-btn page-nav-btn" data-page="${page + 1}" data-pos="${position}" ${page >= totalPages ? 'disabled' : ''}>Sau</button>
+            </div>
+          `
+          : '';
+
+      return `
+        <div class="pagination-bar pagination-${position}" data-pagination-pos="${position}">
+          <div class="pagination-meta">
+            <span class="pagination-info">Hiển thị <strong>${fromItem}–${toItem}</strong> / ${filtered.length} câu${totalPages > 1 ? ` • Trang ${page}/${totalPages}` : ''}</span>
+            <div class="pagination-size-wrap">
+              <label class="pagination-size-label">Mỗi trang:</label>
+              <select class="page-size-select" data-page-size-select data-pos="${position}" aria-label="Số câu mỗi trang">
+                ${presetOptions}
+                <option value="all" ${selectValue === 'all' ? 'selected' : ''}>Tất cả</option>
+                <option value="custom" ${selectValue === 'custom' ? 'selected' : ''}>Tùy chỉnh...</option>
+              </select>
+              ${
+                showCustomInput
+                  ? `<input type="number" min="1" max="500" class="page-size-input" data-page-size-custom data-pos="${position}" value="${state.sessionFilter.pageSize > 0 ? state.sessionFilter.pageSize : 20}" aria-label="Nhập số câu mỗi trang" />
+                     <button type="button" class="btn btn-outline btn-sm" data-apply-page-size data-pos="${position}">Áp dụng</button>`
+                  : ''
+              }
+            </div>
+          </div>
+          ${navHtml}
+        </div>
+      `;
+    }
 
     root.innerHTML = `
-      ${renderToast()}
       <div class="card sticky-session-bar">
         <div style="min-width:0; flex:1 1 260px;">
           <div class="session-title-clamp" style="font-weight:700;">${escapeHtml(s.subjectName)} — ${escapeHtml(s.quizTitle)}</div>
@@ -1575,7 +2007,7 @@
           ${
             !isSubmitted
               ? isPractice
-                ? `<button class="btn btn-success btn-sm${s.answeredCount >= s.totalQuestions ? ' btn-finish-ready' : ''}" id="submitExamBtn">✓ Hoàn thành bài</button>`
+                ? `<button class="btn btn-success btn-sm${s.answeredCount >= s.totalQuestions ? ' btn-finish-ready' : ''}" id="submitExamBtn">Hoàn thành bài</button>`
                 : `<button class="btn btn-gold btn-sm" id="submitExamBtn">Nộp bài &amp; Chấm điểm</button>`
               : ''
           }
@@ -1602,7 +2034,7 @@
           <label class="muted"><input type="checkbox" id="filterWrong" ${state.sessionFilter.onlyWrong ? 'checked' : ''} /> Chỉ hiện câu sai</label>
           ${
             isRevealMode && !isSubmitted
-              ? `<button type="button" class="btn btn-outline btn-sm" id="toggleRevealAllBtn">👁 Hiện tất cả đáp án</button>`
+              ? `<button type="button" class="btn btn-outline btn-sm" id="toggleRevealAllBtn">Hiện tất cả đáp án</button>`
               : ''
           }
         </div>
@@ -1610,8 +2042,10 @@
 
       <div class="session-layout">
         <div>
+          <div id="sessionQuestionsTop"></div>
+          ${renderPaginationBar('top')}
           ${cardsHtml}
-          <div class="pagination">${pagesHtml}</div>
+          ${renderPaginationBar('bottom')}
         </div>
         <div class="palette-backdrop ${state.mobilePaletteOpen ? 'open' : ''}" id="paletteBackdrop"></div>
         <aside class="card palette-card ${state.mobilePaletteOpen ? 'open' : ''}">
@@ -1633,11 +2067,17 @@
     const resetSessionBtn = document.getElementById('resetSessionBtn');
     if (resetSessionBtn) {
       resetSessionBtn.onclick = async () => {
-        if (!confirm('Xóa toàn bộ đáp án đã chọn trong ca thi / lần làm bài này để làm lại từ đầu?')) {
-          return;
-        }
+        const confirmed = await window.QuizDialog.confirm({
+          tone: 'danger',
+          badge: 'Làm lại',
+          title: 'Đặt lại bài làm',
+          message: 'Xóa toàn bộ đáp án đã chọn trong ca thi / lần làm bài này để làm lại từ đầu?',
+          confirmText: 'Đặt lại bài',
+          cancelText: 'Hủy',
+        });
+        if (!confirmed) return;
         try {
-          state.currentSession = await api(`/api/sessions/${encodeURIComponent(s.id)}/reset`, {
+          state.currentSession = await api('/api/session/reset', {
             method: 'POST',
           });
           state.pendingMulti = {};
@@ -1647,6 +2087,7 @@
           state.sessionFilter.onlyWrong = false;
           state.sessionFilter.onlyUnanswered = false;
           startSessionTimer();
+          render();
           showToast('success', 'Đã đặt lại bài làm từ đầu.');
         } catch (err) {
           showToast('error', err.message);
@@ -1678,23 +2119,29 @@
       submitBtn.onclick = async () => {
         const unanswered = s.totalQuestions - s.answeredCount;
         if (unanswered > 0) {
-          const confirmMsg = isPractice
-            ? `Bạn còn ${unanswered} câu chưa làm. Xác nhận hoàn thành và chốt điểm phiên ôn tập này?`
-            : `Bạn còn ${unanswered} câu chưa chọn. Xác nhận nộp bài?`;
-          if (!confirm(confirmMsg)) {
-            return;
-          }
+          const confirmed = await window.QuizDialog.confirm({
+            tone: isPractice ? 'success' : 'warning',
+            badge: isPractice ? 'Chốt phiên' : 'Nộp bài',
+            title: isPractice ? 'Hoàn thành phiên ôn tập' : 'Xác nhận nộp bài thi',
+            message: isPractice
+              ? `Bạn còn ${unanswered} câu chưa làm. Xác nhận hoàn thành và chốt điểm phiên ôn tập này?`
+              : `Bạn còn ${unanswered} câu chưa chọn đáp án. Xác nhận nộp bài ngay?`,
+            confirmText: isPractice ? 'Hoàn thành bài' : 'Nộp bài',
+            cancelText: 'Quay lại làm tiếp',
+          });
+          if (!confirmed) return;
         }
         try {
-          state.currentSession = await api(`/api/sessions/${encodeURIComponent(s.id)}/submit`, {
+          state.currentSession = await api('/api/session/submit', {
             method: 'POST',
           });
           clearTimer();
+          render();
           showToast(
             'success',
             isPractice
-              ? '✓ Đã hoàn thành và chốt điểm phiên ôn tập.'
-              : '✓ Đã nộp bài & chấm điểm.'
+              ? 'Đã hoàn thành và chốt điểm phiên ôn tập.'
+              : 'Đã nộp bài & chấm điểm.'
           );
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
@@ -1750,11 +2197,105 @@
 
     bindCardInteractions(root, s);
 
+    function applyPageSizeChange(newSize) {
+      const oldEffSize = getEffectivePageSize(filtered.length);
+      const oldStartIdx = (state.sessionFilter.page - 1) * oldEffSize;
+      state.sessionFilter.pageSize = newSize;
+      state.sessionFilter.customPageSizeOpen = false;
+      savePageSize(newSize);
+      state.sessionFilter.page =
+        newSize === 0 ? 1 : Math.floor(oldStartIdx / newSize) + 1;
+      render();
+    }
+
+    root.querySelectorAll('[data-page-size-select]').forEach((sel) => {
+      sel.onchange = (e) => {
+        const val = e.target.value;
+        const pos = sel.getAttribute('data-pos') || 'top';
+        if (val === 'custom') {
+          state.sessionFilter.customPageSizeOpen = true;
+          render();
+          const input = root.querySelector(
+            `[data-page-size-custom][data-pos="${pos}"]`
+          );
+          if (input) {
+            input.focus();
+            input.select();
+          }
+          return;
+        }
+        if (val === 'all') {
+          applyPageSizeChange(0);
+          return;
+        }
+        const parsed = Number.parseInt(val, 10);
+        if (Number.isInteger(parsed) && parsed >= 1) {
+          applyPageSizeChange(Math.min(500, parsed));
+        }
+      };
+    });
+
+    function commitCustomPageSize(pos) {
+      const input = root.querySelector(
+        `[data-page-size-custom][data-pos="${pos}"]`
+      );
+      if (!input) return;
+      const parsed = Number.parseInt(String(input.value || '').trim(), 10);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        showToast('error', 'Vui lòng nhập số câu hợp lệ từ 1 đến 500.');
+        return;
+      }
+      applyPageSizeChange(Math.min(500, Math.max(1, parsed)));
+    }
+
+    root.querySelectorAll('[data-apply-page-size]').forEach((btn) => {
+      btn.onclick = () => {
+        commitCustomPageSize(btn.getAttribute('data-pos') || 'top');
+      };
+    });
+
+    root.querySelectorAll('[data-page-size-custom]').forEach((input) => {
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitCustomPageSize(input.getAttribute('data-pos') || 'top');
+        }
+      };
+    });
+
     root.querySelectorAll('[data-page]').forEach((btn) => {
       btn.onclick = () => {
-        state.sessionFilter.page = Number(btn.getAttribute('data-page'));
+        if (btn.disabled) return;
+        const targetPage = Number(btn.getAttribute('data-page'));
+        if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > totalPages) {
+          return;
+        }
+        const pos = btn.getAttribute('data-pos') || 'bottom';
+        state.sessionFilter.page = targetPage;
         render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const topEl = document.getElementById('sessionQuestionsTop');
+        if (!topEl) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        const stickyOffset = getSessionStickyOffset();
+        const rect = topEl.getBoundingClientRect();
+        if (
+          pos === 'top' &&
+          rect.top >= stickyOffset &&
+          rect.top <= window.innerHeight * 0.75
+        ) {
+          return;
+        }
+        const rawTargetY = Math.max(
+          0,
+          window.scrollY + rect.top - stickyOffset
+        );
+        const targetY =
+          pos === 'bottom' && !isSubmitted && rawTargetY <= 140
+            ? 0
+            : rawTargetY;
+        window.scrollTo({ top: targetY, behavior: 'smooth' });
       };
     });
 
@@ -1793,7 +2334,8 @@
         state.sessionFilter.chapterId = 'all';
         const pos = s.questions.findIndex((q) => q.index === targetIdx);
         if (pos !== -1) {
-          state.sessionFilter.page = Math.floor(pos / state.sessionFilter.pageSize) + 1;
+          const effSize = getEffectivePageSize(s.questions.length);
+          state.sessionFilter.page = Math.floor(pos / effSize) + 1;
         }
         render();
         const card = document.getElementById(`question-card-${targetIdx}`);
@@ -1825,7 +2367,7 @@
     }
 
     try {
-      const res = await api(`/api/sessions/${encodeURIComponent(s.id)}/answer`, {
+      const res = await api('/api/session/answer', {
         method: 'POST',
         body: JSON.stringify({ questionId, selectedOptionIds }),
       });
@@ -1847,14 +2389,13 @@
       }
     } catch (err) {
       showToast('error', err.message);
-      await loadSession(s.id);
+      await loadCurrentSession({ preserveFilter: true });
     }
   }
 
   function renderAdmin() {
     if (!state.admin.authenticated) {
       root.innerHTML = `
-        ${renderToast()}
         <div class="card" style="max-width:440px; margin:30px auto;">
           <h2 style="margin-top:0;">Đăng nhập Quản trị (Admin)</h2>
           <p class="muted">Đăng nhập để đồng bộ thư mục <code>quiz_doc/</code>, thêm môn học, upload file Markdown và chỉnh sửa câu hỏi.</p>
@@ -2081,7 +2622,6 @@
       : '';
 
     root.innerHTML = `
-      ${renderToast()}
       <div class="section-header" style="margin-top:0;">
         <div>
           <h2>Trang Quản Trị (${escapeHtml(state.admin.username)})</h2>
@@ -2189,6 +2729,7 @@
           });
           const subjRes = await api('/api/subjects');
           state.subjects = subjRes.subjects || [];
+          render();
           showToast('success', `Đã tạo môn "${name}".`);
         } catch (err) {
           showToast('error', err.message);
@@ -2201,6 +2742,7 @@
           state.admin.syncReport = rep;
           const subjRes = await api('/api/subjects');
           state.subjects = subjRes.subjects || [];
+          render();
           showToast('success', `Đồng bộ xong: ${rep.questionsTotal} câu hỏi.`);
         } catch (err) {
           showToast('error', err.message);
@@ -2237,9 +2779,10 @@
         if (!qid) return;
         state.admin.editQuizId = Number(qid);
         const search = document.getElementById('editSearchInput').value.trim();
-        const res = await api(
-          `/api/admin/quizzes/${qid}/questions?q=${encodeURIComponent(search)}`
-        );
+        const res = await api('/api/admin/questions/search', {
+          method: 'POST',
+          body: JSON.stringify({ quizId: Number(qid), q: search }),
+        });
         state.admin.editQuestions = res.questions || [];
         render();
       };
@@ -2273,9 +2816,10 @@
         ).map((el) => el.value);
 
         try {
-          const res = await api(`/api/admin/questions/${eq.id}`, {
-            method: 'PATCH',
+          const res = await api('/api/admin/questions/update', {
+            method: 'POST',
             body: JSON.stringify({
+              questionId: eq.id,
               stemMd,
               options: nextOptions,
               correctOptionIds: nextCorrectIds,
@@ -2290,6 +2834,7 @@
             };
           }
           state.admin.editingQuestion = null;
+          render();
           showToast(
             'success',
             res.fileSynced
@@ -2309,7 +2854,6 @@
       return;
     }
     root.innerHTML = `
-      ${renderToast()}
       <div id="timelineRoot"></div>
     `;
     const container = document.getElementById('timelineRoot');
@@ -2334,18 +2878,244 @@
     });
   }
 
+  function renderSqlLab() {
+    if (!state.sqlLabData || !window.SqlPracticeLab) {
+      root.innerHTML = `<div class="card">Đang tải phòng thực hành SQL Server...</div>`;
+      return;
+    }
+    root.innerHTML = `
+      <div id="sqlLabRoot"></div>
+    `;
+    const container = document.getElementById('sqlLabRoot');
+    window.SqlPracticeLab.renderSqlLabView(container, state.sqlLabData, {
+      onBackToSubject: () => loadSubject(SQL_LAB_SUBJECT_SLUG),
+      onRun: (payload) =>
+        api('/api/sql-lab/run', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      onSubmit: (payload) =>
+        api('/api/sql-lab/submit', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      onProbeMssql: () =>
+        api('/api/sql-lab/engine/probe', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        }),
+      onResetProgress: () =>
+        api('/api/sql-lab/progress', {
+          method: 'DELETE',
+        }),
+      onToast: (type, msg) => showToast(type, msg),
+    });
+  }
+
+  function renderAudioReview() {
+    if (!state.audioReviewData || !window.QuizAudioReview) {
+      root.innerHTML = `<div class="card">Đang tải thư viện Audio ôn tập...</div>`;
+      return;
+    }
+    root.innerHTML = `<div id="audioReviewRoot"></div>`;
+    const container = document.getElementById('audioReviewRoot');
+    window.QuizAudioReview.renderAudioReviewView(container, state.audioReviewData, {
+      onBackToSubject: () => loadSubject(AUDIO_REVIEW_SUBJECT_SLUG),
+      onToggleMastered: (itemId) =>
+        api('/api/audio-review/mastered', {
+          method: 'POST',
+          body: JSON.stringify({
+            subjectSlug: AUDIO_REVIEW_SUBJECT_SLUG,
+            itemId,
+          }),
+        }),
+      onRecordPlay: (itemId) =>
+        api('/api/audio-review/played', {
+          method: 'POST',
+          body: JSON.stringify({
+            subjectSlug: AUDIO_REVIEW_SUBJECT_SLUG,
+            itemId,
+          }),
+        }),
+      onResetProgress: () =>
+        api('/api/audio-review/reset', {
+          method: 'POST',
+          body: JSON.stringify({ subjectSlug: AUDIO_REVIEW_SUBJECT_SLUG }),
+        }),
+      onToast: showToast,
+    });
+  }
+
+  function syncSessionStickyMetrics() {
+    const rootStyle = document.documentElement.style;
+    const stickyBar = root ? root.querySelector('.sticky-session-bar') : null;
+    if (!stickyBar) {
+      rootStyle.removeProperty('--session-sticky-top');
+      return;
+    }
+    const topbar = document.querySelector('.topbar');
+    const topbarH = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 56;
+    const stickyGap = window.innerWidth <= 640 ? 6 : 10;
+    const barH = Math.ceil(stickyBar.offsetHeight || 96);
+    rootStyle.setProperty('--session-sticky-top', `${topbarH + stickyGap + barH + 16}px`);
+  }
+
+  function renderTasks() {
+    if (!state.tasksData || !window.QuizTasks) {
+      root.innerHTML = `<div class="card">Đang tải Lịch học &amp; Task ôn tập...</div>`;
+      return;
+    }
+    root.innerHTML = `<div id="tasksRoot"></div>`;
+    const container = document.getElementById('tasksRoot');
+    window.QuizTasks.renderTasksView(container, state.tasksData, {
+      subjects: state.subjects || [],
+      onChangeRange: async (from, to) => {
+        try {
+          await fetchTasksOverview({ from, to });
+          render();
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onCreateTask: async (body) => {
+        try {
+          const res = await api('/api/tasks/create', {
+            method: 'POST',
+            body: JSON.stringify(body),
+          });
+          await fetchTasksOverview();
+          render();
+          showToast(
+            'success',
+            res.createdCount > 1
+              ? `Đã tạo ${res.createdCount} task vào lịch ôn tập.`
+              : 'Đã thêm task mới vào lịch.'
+          );
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onUpdateTask: async (body) => {
+        try {
+          await api('/api/tasks/update', {
+            method: 'POST',
+            body: JSON.stringify(body),
+          });
+          await fetchTasksOverview();
+          render();
+          showToast('success', 'Đã cập nhật task.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onToggleTask: async (id, isCompleted) => {
+        try {
+          const res = await api('/api/tasks/toggle', {
+            method: 'POST',
+            body: JSON.stringify(
+              typeof isCompleted === 'boolean' ? { id, isCompleted } : { id }
+            ),
+          });
+          await fetchTasksOverview();
+          render();
+          if (res.followUpTask) {
+            showToast('success', 'Đã xong! Tự động nhắc ôn tập lại vào ngày mai.');
+          } else if (res.task && res.task.isCompleted) {
+            showToast('success', 'Đã đánh dấu hoàn thành task.');
+          } else {
+            showToast('info', 'Đã mở lại task.');
+          }
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onDeleteTask: async (id) => {
+        try {
+          await api('/api/tasks/delete', {
+            method: 'POST',
+            body: JSON.stringify({ id }),
+          });
+          await fetchTasksOverview();
+          render();
+          showToast('success', 'Đã xóa task khỏi lịch.');
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onScheduleReview: async (item) => {
+        try {
+          const res = await api('/api/tasks/schedule-review', {
+            method: 'POST',
+            body: JSON.stringify({
+              title: item.title,
+              description: item.subtitle,
+              subjectSlug: item.subjectSlug,
+              quizId: item.quizId,
+              sourceSessionId: item.sourceSessionId,
+              sourceTaskId: item.sourceTaskId,
+              allDay: true,
+            }),
+          });
+          await fetchTasksOverview();
+          render();
+          showToast(
+            'success',
+            res.alreadyExists
+              ? 'Nhắc nhở ôn tập này đã có trong lịch hôm nay.'
+              : 'Đã đưa bài ôn tập vào lịch hôm nay.'
+          );
+        } catch (err) {
+          showToast('error', err.message);
+        }
+      },
+      onOpenSubject: (slug) => loadSubject(slug),
+      onOpenSession: (sessionId) => loadSession(sessionId),
+      onStartWrongReview: async (subjectSlug, quizId) => {
+        try {
+          await startSession({
+            subjectSlug,
+            quizId: quizId || undefined,
+            mode: 'wrong_review',
+            wrongScope: 'current',
+            shuffleQuestions: true,
+            shuffleOptions: true,
+          });
+        } catch (err) {
+          showToast('warning', err.message);
+          if (subjectSlug) await loadSubject(subjectSlug);
+        }
+      },
+      onToast: showToast,
+    });
+  }
+
   function render() {
     updateNavbarFlame();
     if (state.view === 'home') renderHome();
     else if (state.view === 'subject') renderSubject();
     else if (state.view === 'timeline') renderTimeline();
+    else if (state.view === 'sql-lab') renderSqlLab();
+    else if (state.view === 'audio-review') renderAudioReview();
     else if (state.view === 'session') renderSession();
     else if (state.view === 'checkins') renderCheckins();
+    else if (state.view === 'tasks') renderTasks();
+    else if (state.view === 'media') renderMedia();
     else if (state.view === 'admin') renderAdmin();
+    syncSessionStickyMetrics();
+    if (state.view === 'session' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(syncSessionStickyMetrics);
+    }
   }
+
+  window.addEventListener('resize', () => {
+    if (state.view === 'session') {
+      syncSessionStickyMetrics();
+    }
+  });
 
   // Keyboard shortcuts during quiz session & timeline
   document.addEventListener('keydown', (e) => {
+    if (window.QuizDialog && window.QuizDialog.isOpen()) return;
     const lightbox = document.getElementById('imgLightbox');
     if (e.key === 'Escape' && lightbox) {
       closeImageLightbox();
@@ -2376,25 +3146,134 @@
     } else if (e.key === 'ArrowRight') {
       if (state.sessionFilter.focusedIndex < s.totalQuestions) {
         state.sessionFilter.focusedIndex += 1;
+        syncFocusedQuestionPage(s);
         render();
       }
     } else if (e.key === 'ArrowLeft') {
       if (state.sessionFilter.focusedIndex > 1) {
         state.sessionFilter.focusedIndex -= 1;
+        syncFocusedQuestionPage(s);
         render();
       }
     }
   });
 
-  document.getElementById('brandHomeBtn').onclick = loadHome;
-  document.getElementById('navCheckinBtn').onclick = openCheckins;
-  document.getElementById('navHomeBtn').onclick = loadHome;
-  document.getElementById('navAdminBtn').onclick = openAdmin;
+  const settingsWrap = document.getElementById('navSettingsWrap');
+  const settingsBtn = document.getElementById('navSettingsBtn');
+  const settingsMenu = document.getElementById('navSettingsMenu');
+
+  function syncToastOffset() {
+    const rootStyle = document.documentElement.style;
+    if (settingsMenu && settingsMenu.classList.contains('is-open') && settingsBtn) {
+      const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+      const btnRect = settingsBtn.getBoundingClientRect();
+      const menuW = settingsMenu.offsetWidth || 244;
+      const menuH = settingsMenu.offsetHeight || 160;
+      const menuRight = btnRect.right;
+      const menuLeft = menuRight - menuW;
+      const rightGap = vw - 16 - menuRight - 10;
+      const leftAvail = menuLeft - 10 - 16;
+
+      document.documentElement.classList.add('settings-menu-open');
+      if (rightGap >= 220) {
+        rootStyle.removeProperty('--toast-top');
+        rootStyle.removeProperty('--toast-right');
+        rootStyle.setProperty('--toast-max-width', `${Math.min(290, Math.floor(rightGap))}px`);
+      } else if (leftAvail >= 220) {
+        const shiftRight = Math.ceil(vw - menuLeft + 10);
+        rootStyle.removeProperty('--toast-top');
+        rootStyle.setProperty('--toast-right', `${shiftRight}px`);
+        rootStyle.setProperty('--toast-max-width', `${Math.min(290, Math.floor(leftAvail))}px`);
+      } else {
+        const toastTop = Math.ceil(btnRect.bottom + 10 + menuH + 10);
+        rootStyle.setProperty('--toast-top', `${Math.max(64, toastTop)}px`);
+        rootStyle.removeProperty('--toast-right');
+        rootStyle.removeProperty('--toast-max-width');
+      }
+    } else {
+      document.documentElement.classList.remove('settings-menu-open');
+      rootStyle.removeProperty('--toast-top');
+      rootStyle.removeProperty('--toast-right');
+      rootStyle.removeProperty('--toast-max-width');
+    }
+  }
+
+  function setSettingsMenuOpen(open) {
+    if (!settingsBtn || !settingsMenu) return;
+    settingsMenu.classList.toggle('is-open', open);
+    settingsMenu.setAttribute('aria-hidden', open ? 'false' : 'true');
+    settingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    settingsBtn.classList.toggle('nav-active', open);
+    syncToastOffset();
+  }
+
+  if (settingsBtn && settingsMenu) {
+    settingsBtn.onclick = (e) => {
+      e.stopPropagation();
+      setSettingsMenuOpen(!settingsMenu.classList.contains('is-open'));
+    };
+    window.addEventListener('resize', () => {
+      if (settingsMenu.classList.contains('is-open')) {
+        syncToastOffset();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (settingsMenu.classList.contains('is-open') && settingsWrap && !settingsWrap.contains(e.target)) {
+        setSettingsMenuOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && settingsMenu.classList.contains('is-open')) {
+        setSettingsMenuOpen(false);
+      }
+    });
+  }
+
+  document.getElementById('brandHomeBtn').onclick = () => {
+    setSettingsMenuOpen(false);
+    loadHome();
+  };
+  document.getElementById('navCheckinBtn').onclick = () => {
+    setSettingsMenuOpen(false);
+    openCheckins();
+  };
+  const navMediaBtnEl = document.getElementById('navMediaBtn');
+  if (navMediaBtnEl) {
+    navMediaBtnEl.onclick = () => {
+      setSettingsMenuOpen(false);
+      openMedia();
+    };
+  }
+  const navTaskBtnEl = document.getElementById('navTaskBtn');
+  if (navTaskBtnEl) {
+    navTaskBtnEl.onclick = () => {
+      setSettingsMenuOpen(false);
+      openTasks();
+    };
+  }
+  document.getElementById('navHomeBtn').onclick = () => {
+    setSettingsMenuOpen(false);
+    loadHome();
+  };
+  document.getElementById('navAdminBtn').onclick = () => {
+    setSettingsMenuOpen(false);
+    openAdmin();
+  };
   const navThemeBtn = document.getElementById('navThemeBtn');
   if (navThemeBtn) {
     navThemeBtn.onclick = toggleTheme;
   }
   applyTheme(getCurrentTheme());
+  if (window.QuizAsciiBg && typeof window.QuizAsciiBg.init === 'function') {
+    window.QuizAsciiBg.init({
+      onToggle: (enabled) => {
+        showToast(
+          'info',
+          enabled ? 'Đã bật nền phong cảnh Dots / Pixel / ASCII động.' : 'Đã tắt nền động.'
+        );
+      },
+    });
+  }
 
   // Initial route hydration
   (async function bootstrap() {
@@ -2402,9 +3281,16 @@
     try {
       if (path === '/checkins') {
         await openCheckins();
+      } else if (path === '/tasks' || path === '/tasks/') {
+        await openTasks();
+        refreshCheckinBadge();
+      } else if (path === '/media' || path === '/media/') {
+        await openMedia();
+        refreshCheckinBadge();
       } else if (path === '/admin') {
         await openAdmin();
         refreshCheckinBadge();
+        refreshTaskBadge();
       } else if (/^\/subjects\/([^/]+)\/timeline\/?$/.test(path)) {
         const match = path.match(/^\/subjects\/([^/]+)\/timeline\/?$/);
         const slug = decodeURIComponent(match[1]);
@@ -2414,13 +3300,39 @@
           await loadSubject(slug);
         }
         refreshCheckinBadge();
+        refreshTaskBadge();
+      } else if (/^\/subjects\/([^/]+)\/sql-lab\/?$/.test(path)) {
+        const match = path.match(/^\/subjects\/([^/]+)\/sql-lab\/?$/);
+        const slug = decodeURIComponent(match[1]);
+        if (slug === SQL_LAB_SUBJECT_SLUG) {
+          await openSqlLab(slug);
+        } else {
+          await loadSubject(slug);
+        }
+        refreshCheckinBadge();
+        refreshTaskBadge();
+      } else if (/^\/subjects\/([^/]+)\/audio-review\/?$/.test(path)) {
+        const match = path.match(/^\/subjects\/([^/]+)\/audio-review\/?$/);
+        const slug = decodeURIComponent(match[1]);
+        if (slug === AUDIO_REVIEW_SUBJECT_SLUG) {
+          await openAudioReview(slug);
+        } else {
+          await loadSubject(slug);
+        }
+        refreshCheckinBadge();
+        refreshTaskBadge();
       } else if (path.startsWith('/subjects/')) {
         const slug = decodeURIComponent(path.replace('/subjects/', ''));
         await loadSubject(slug);
         refreshCheckinBadge();
+        refreshTaskBadge();
+      } else if (path === '/session' || path === '/session/') {
+        await loadCurrentSession();
+        refreshTaskBadge();
       } else if (path.startsWith('/sessions/')) {
         const id = decodeURIComponent(path.replace('/sessions/', ''));
         await loadSession(id);
+        refreshTaskBadge();
       } else {
         await loadHome();
       }

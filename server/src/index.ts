@@ -1,6 +1,40 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { createAppServer } from './app.ts';
-import { createDatabase, DEFAULT_QUIZ_DOC_DIR } from './db/connection.ts';
+import {
+  createDatabase,
+  DEFAULT_QUIZ_DOC_DIR,
+  PROJECT_ROOT,
+} from './db/connection.ts';
 import { syncQuizDocDirectory } from './services/syncService.ts';
+
+function loadEnvFile(): void {
+  const envPath = path.join(PROJECT_ROOT, '.env');
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      if (!key || process.env[key] !== undefined) continue;
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+        (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+      ) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+    }
+  } catch {
+    // Ignore unreadable .env file
+  }
+}
+
+loadEnvFile();
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';

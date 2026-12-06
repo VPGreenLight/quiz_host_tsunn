@@ -17,15 +17,25 @@ import {
   recordManualCheckin,
 } from '../src/services/checkinService.ts';
 import { createSession } from '../src/services/sessionService.ts';
+import type { MediaRuntimeHooks } from '../src/services/mediaService.ts';
 import { syncQuizDocDirectory } from '../src/services/syncService.ts';
 
-async function startTestContext() {
+async function startTestContext(opts?: {
+  mediaRuntime?: Partial<MediaRuntimeHooks>;
+}) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quiz-host-test-'));
   const tmpQuizDoc = path.join(tmpDir, 'quiz_doc');
+  const tmpMediaDir = path.join(tmpDir, 'media');
   fs.mkdirSync(tmpQuizDoc, { recursive: true });
+  fs.mkdirSync(tmpMediaDir, { recursive: true });
 
   const db = createDatabase(':memory:');
-  const server = createAppServer({ db, quizDocDir: tmpQuizDoc });
+  const server = createAppServer({
+    db,
+    quizDocDir: tmpQuizDoc,
+    mediaDir: tmpMediaDir,
+    mediaRuntime: opts?.mediaRuntime,
+  });
 
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve());
@@ -42,12 +52,61 @@ async function startTestContext() {
     server,
     baseUrl,
     tmpQuizDoc,
+    tmpMediaDir,
     async cleanup() {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closePromise = new Promise<void>((resolve) =>
+        server.close(() => resolve())
+      );
+      server.closeAllConnections?.();
+      await closePromise;
       db.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     },
   };
+}
+
+function getSetCookies(res: Response): string[] {
+  const hdrs = res.headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof hdrs.getSetCookie === 'function') {
+    return hdrs.getSetCookie();
+  }
+  const single = res.headers.get('set-cookie');
+  return single ? [single] : [];
+}
+
+function extractCookieRaw(res: Response, name: string): string {
+  for (const sc of getSetCookies(res)) {
+    const first = sc.split(';', 1)[0] || '';
+    if (first.startsWith(`${name}=`)) {
+      return sc;
+    }
+  }
+  return '';
+}
+
+function extractCookiePair(res: Response, name: string): string {
+  const raw = extractCookieRaw(res, name);
+  return raw ? raw.split(';', 1)[0] || '' : '';
+}
+
+function mergeCookies(...pairs: string[]): string {
+  const map = new Map<string, string>();
+  for (const entry of pairs) {
+    if (!entry) continue;
+    for (const part of entry.split(';')) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const k = trimmed.slice(0, eq).trim();
+      const v = trimmed.slice(eq + 1).trim();
+      if (v === '') {
+        map.delete(k);
+      } else {
+        map.set(k, trimmed);
+      }
+    }
+  }
+  return Array.from(map.values()).join('; ');
 }
 
 test('Markdown Parser: đọc đúng định dạng câu hỏi kỹ thuật có SQL và LaTeX', () => {
@@ -135,7 +194,7 @@ test('Sync Service: đồng bộ 100% kho quiz_doc thực tế không lỗi và 
   const db = createDatabase(':memory:');
   try {
     const first = syncQuizDocDirectory(db, DEFAULT_QUIZ_DOC_DIR);
-    assert.equal(first.subjectsTotal, 5);
+    assert.equal(first.subjectsTotal, 6);
     assert.ok(first.quizzesProcessed >= 8);
     assert.equal(first.quizzesCreated, first.quizzesProcessed);
     assert.equal(first.quizzesFailed, 0);
@@ -158,8 +217,9 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
 
     // 1. Lấy danh sách môn & bộ đề
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
-    assert.ok(guestToken);
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const subjData = (await subjRes.json()) as {
       subjects: Array<{ slug: string; questionCount: number }>;
     };
@@ -175,7 +235,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
 
     const linuxQuizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/he-dieu-hanh-win-linux/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(linuxQuizzesRes.status, 200);
     const linuxQuizzesData = (await linuxQuizzesRes.json()) as {
@@ -206,7 +266,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
 
     const cryptoQuizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/mat-ma-hoc-co-so/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(cryptoQuizzesRes.status, 200);
     const cryptoQuizzesData = (await cryptoQuizzesRes.json()) as {
@@ -229,7 +289,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
 
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number; slug: string; totalQuestions: number }>;
@@ -265,7 +325,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: q270.id,
@@ -314,7 +374,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-guest-token': guestToken,
+          Cookie: guestCookie,
         },
         body: JSON.stringify({
           questionId: examSession.questions[0].questionId,
@@ -344,7 +404,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         questionId: examSession.questions[1].questionId,
@@ -357,7 +417,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
       `${ctx.baseUrl}/api/sessions/${examSession.id}/submit`,
       {
         method: 'POST',
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       }
     );
     const submitted = (await submitRes.json()) as {
@@ -378,7 +438,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         subjectSlug: 'lich-su-dang',
@@ -405,7 +465,7 @@ test('Server API: Exam ẩn đáp án trước khi nộp, đảo A/B/C/D vẫn c
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-guest-token': guestToken,
+          Cookie: guestCookie,
         },
         body: JSON.stringify({
           questionId: reviewSession.questions[0].questionId,
@@ -440,12 +500,15 @@ test('Admin API: đăng nhập, preview, publish đề mới và sửa nhanh câ
       body: JSON.stringify({ username: 'admin', password: 'admin123' }),
     });
     assert.equal(loginRes.status, 200);
-    const loginData = (await loginRes.json()) as { token: string };
-    assert.ok(loginData.token);
+    const loginData = (await loginRes.json()) as Record<string, unknown>;
+    assert.equal(loginData.ok, true);
+    assert.equal('token' in loginData, false);
+    const adminCookie = extractCookiePair(loginRes, 'qh_admin');
+    assert.ok(adminCookie.startsWith('qh_admin='));
 
     const authHeaders = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${loginData.token}`,
+      Cookie: adminCookie,
     };
 
     // Tạo môn mới
@@ -566,10 +629,12 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{
@@ -591,7 +656,7 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: lsdBank.id,
@@ -639,7 +704,7 @@ test('Practice Range & Data Fix: hỗ trợ chọn khoảng câu (fromQuestion�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: lsdBank.id,
@@ -681,10 +746,12 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number }>;
@@ -696,7 +763,7 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({ quizId, mode: 'exam', limit: 3, timeLimitSec: 300 }),
     });
@@ -709,7 +776,7 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 3 }),
     });
@@ -720,7 +787,7 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         questionId: s1.questions[0].questionId,
@@ -729,13 +796,13 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
     });
     await fetch(`${ctx.baseUrl}/api/sessions/${s1.id}/submit`, {
       method: 'POST',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
 
     // Đặt lại s1 -> answeredCount = 0, submittedAt = null, score = null
     const resetRes = await fetch(`${ctx.baseUrl}/api/sessions/${s1.id}/reset`, {
       method: 'POST',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(resetRes.status, 200);
     const resetData = (await resetRes.json()) as {
@@ -752,13 +819,13 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
     // Xóa riêng phiên s2
     const delS2Res = await fetch(`${ctx.baseUrl}/api/sessions/${s2.id}`, {
       method: 'DELETE',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(delS2Res.status, 200);
 
     const histAfterDel = (await (
       await fetch(`${ctx.baseUrl}/api/history`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as { sessions: Array<{ id: string }> };
     assert.equal(histAfterDel.sessions.length, 1);
@@ -767,13 +834,13 @@ test('Session Reset & Delete History: đặt lại ca thi, xóa từng phiên v�
     // Xóa toàn bộ lịch sử & thống kê
     const clearRes = await fetch(`${ctx.baseUrl}/api/history?resetStats=true`, {
       method: 'DELETE',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(clearRes.status, 200);
 
     const histFinal = (await (
       await fetch(`${ctx.baseUrl}/api/history`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as { sessions: Array<{ id: string }> };
     assert.equal(histFinal.sessions.length, 0);
@@ -934,10 +1001,12 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number }>;
@@ -949,7 +1018,7 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 3 }),
     });
@@ -972,7 +1041,7 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
 
     // GET /api/checkins trả về log đã ghi
     const checkinsRes = await fetch(`${ctx.baseUrl}/api/checkins`, {
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(checkinsRes.status, 200);
     const checkinsData = (await checkinsRes.json()) as {
@@ -987,7 +1056,7 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
 
     // GET /api/history cũng gắn kèm thông tin checkin
     const histRes = await fetch(`${ctx.baseUrl}/api/history`, {
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     const histData = (await histRes.json()) as {
       sessions: Array<{ id: string; checkin?: { status: string } }>;
@@ -998,13 +1067,13 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
     // Xóa 1 phiên -> log check-in vẫn được giữ lại (session_id về null)
     const delRes = await fetch(`${ctx.baseUrl}/api/sessions/${session.id}`, {
       method: 'DELETE',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(delRes.status, 200);
 
     const checkinsAfterDel = (await (
       await fetch(`${ctx.baseUrl}/api/checkins`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       stats: { totalLogs: number };
@@ -1018,14 +1087,14 @@ test('Morning Check-in API: tự log khi bắt đầu làm bài, giữ log khi x
       `${ctx.baseUrl}/api/history?resetStats=true`,
       {
         method: 'DELETE',
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       }
     );
     assert.equal(clearAllRes.status, 200);
 
     const checkinsFinal = (await (
       await fetch(`${ctx.baseUrl}/api/checkins`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       stats: { totalLogs: number; totalDays: number };
@@ -1109,10 +1178,12 @@ test('POST /api/checkins: HTTP 201 lần đầu, HTTP 200 nếu hôm nay đã ch
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number }>;
@@ -1122,7 +1193,7 @@ test('POST /api/checkins: HTTP 201 lần đầu, HTTP 200 nếu hôm nay đã ch
     // Lần 1 ấn nút check-in -> 201
     const c1Res = await fetch(`${ctx.baseUrl}/api/checkins`, {
       method: 'POST',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(c1Res.status, 201);
     const c1 = (await c1Res.json()) as {
@@ -1141,7 +1212,7 @@ test('POST /api/checkins: HTTP 201 lần đầu, HTTP 200 nếu hôm nay đã ch
     // Lần 2 ấn lại trong ngày -> 200
     const c2Res = await fetch(`${ctx.baseUrl}/api/checkins`, {
       method: 'POST',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     assert.equal(c2Res.status, 200);
     const c2 = (await c2Res.json()) as {
@@ -1158,7 +1229,7 @@ test('POST /api/checkins: HTTP 201 lần đầu, HTTP 200 nếu hôm nay đã ch
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({ quizId, mode: 'practice', fromQuestion: 1, toQuestion: 2 }),
     });
@@ -1178,10 +1249,12 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{ id: number }>;
@@ -1193,7 +1266,7 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId,
@@ -1231,7 +1304,7 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-guest-token': guestToken,
+            Cookie: guestCookie,
           },
           body: JSON.stringify({
             questionId: q.questionId,
@@ -1245,7 +1318,7 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
     // Trước khi bấm Hoàn thành: history vẫn ở trạng thái Đang làm (submittedAt = null, score = null)
     const histBefore = (await (
       await fetch(`${ctx.baseUrl}/api/history`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       sessions: Array<{
@@ -1265,7 +1338,7 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
       `${ctx.baseUrl}/api/sessions/${session.id}/submit`,
       {
         method: 'POST',
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       }
     );
     assert.equal(finishRes.status, 200);
@@ -1291,7 +1364,7 @@ test('Practice Session Completion: chốt hoàn thành phiên ôn tập, tính �
     // Sau khi bấm Hoàn thành: history cập nhật ngay submittedAt và điểm 6.67
     const histAfter = (await (
       await fetch(`${ctx.baseUrl}/api/history`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       sessions: Array<{
@@ -1314,10 +1387,12 @@ test('INT1313 Ngân hàng 447 câu & Image Assets: sync 447 câu, phục vụ 15
     assert.equal(syncReport.quizzesFailed, 0);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(quizzesRes.status, 200);
     const quizzesData = (await quizzesRes.json()) as {
@@ -1427,7 +1502,7 @@ test('INT1313 Ngân hàng 447 câu & Image Assets: sync 447 câu, phục vụ 15
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: bank447.id,
@@ -1452,7 +1527,7 @@ test('INT1313 Ngân hàng 447 câu & Image Assets: sync 447 câu, phục vụ 15
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-guest-token': guestToken,
+          Cookie: guestCookie,
         },
         body: JSON.stringify({
           questionId: q.questionId,
@@ -1518,10 +1593,12 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
     const quizzesRes = await fetch(
       `${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     const quizzesData = (await quizzesRes.json()) as {
       quizzes: Array<{
@@ -1543,7 +1620,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: int1313.id,
@@ -1583,7 +1660,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-guest-token': guestToken,
+          Cookie: guestCookie,
         },
         body: JSON.stringify({
           questionId: q1.questionId,
@@ -1603,7 +1680,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
 
     await fetch(`${ctx.baseUrl}/api/sessions/${revealSession.id}/submit`, {
       method: 'POST',
-      headers: { 'x-guest-token': guestToken },
+      headers: { Cookie: guestCookie },
     });
     const statQ1 = ctx.db
       .prepare(
@@ -1618,7 +1695,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: int1313.id,
@@ -1643,7 +1720,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         questionId: q2.questionId,
@@ -1653,7 +1730,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
 
     const after2Quizzes = (await (
       await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       quizzes: Array<{ id: number; wrongCount: number; everWrongCount: number }>;
@@ -1667,7 +1744,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: int1313.id,
@@ -1695,7 +1772,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         questionId: wrongQ1.questionId,
@@ -1705,7 +1782,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
 
     const afterFixQuizzes = (await (
       await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/quizzes`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as {
       quizzes: Array<{ id: number; wrongCount: number; everWrongCount: number }>;
@@ -1720,7 +1797,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: int1313.id,
@@ -1735,7 +1812,7 @@ test('Practice Reveal, Wrong Review Scope & Theme Toggle: xem đáp án, tổng 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         quizId: int1313.id,
@@ -1763,32 +1840,33 @@ test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 6
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
 
     const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
-    const guestToken = subjRes.headers.get('x-guest-token') || '';
-    assert.ok(guestToken);
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
 
     // 1. Các môn khác KHÔNG có tính năng Timeline -> 404
     const csdlTimelineRes = await fetch(
       `${ctx.baseUrl}/api/subjects/co-so-du-lieu/timeline`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(csdlTimelineRes.status, 404);
 
     const cryptoTimelineRes = await fetch(
       `${ctx.baseUrl}/api/subjects/mat-ma-hoc-co-so/timeline`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(cryptoTimelineRes.status, 404);
 
     // 2. Môn Lịch sử Đảng trả về đầy đủ dữ liệu Phương án C
     const lsdTimelineRes = await fetch(
       `${ctx.baseUrl}/api/subjects/lich-su-dang/timeline`,
-      { headers: { 'x-guest-token': guestToken } }
+      { headers: { Cookie: guestCookie } }
     );
     assert.equal(lsdTimelineRes.status, 200);
     const tl = (await lsdTimelineRes.json()) as {
       subject: { slug: string; name: string; totalQuestions: number };
       eras: Array<{ id: string }>;
-      categories: Array<{ id: string }>;
+      categories: Array<{ id: string; icon: string }>;
       milestones: Array<{
         id: string;
         year: number;
@@ -1839,7 +1917,7 @@ test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 6
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-guest-token': guestToken,
+        Cookie: guestCookie,
       },
       body: JSON.stringify({
         subjectSlug: 'lich-su-dang',
@@ -1861,7 +1939,7 @@ test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 6
 
     const histData = (await (
       await fetch(`${ctx.baseUrl}/api/history`, {
-        headers: { 'x-guest-token': guestToken },
+        headers: { Cookie: guestCookie },
       })
     ).json()) as { sessions: Array<{ quizTitle: string }> };
     assert.match(histData.sessions[0].quizTitle, /Timeline/);
@@ -1881,6 +1959,1258 @@ test('Party History Timeline: chỉ hỗ trợ môn Lịch sử Đảng, đủ 6
     const cssText = await (await fetch(`${ctx.baseUrl}/styles.css`)).text();
     assert.match(cssText, /\.tl-tabs/);
     assert.match(cssText, /\.tl-fc-card/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('SQL Server Practice Lab (Hybrid Engine): bài tập, chấm tự động, cô lập RAM & bảo vệ remote', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestCookie = extractCookiePair(subjRes, 'qh_guest');
+    assert.equal(subjRes.headers.get('x-guest-token'), null);
+    assert.ok(guestCookie.startsWith('qh_guest='));
+
+    // 1. Chỉ hỗ trợ môn Cơ sở dữ liệu
+    const wrongSubjRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/sql-lab`,
+      { headers: { Cookie: guestCookie } }
+    );
+    assert.equal(wrongSubjRes.status, 404);
+
+    // 2. Lấy dữ liệu SQL Lab cho Cơ sở dữ liệu
+    const labRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/co-so-du-lieu/sql-lab`,
+      { headers: { Cookie: guestCookie } }
+    );
+    assert.equal(labRes.status, 200);
+    const labData = (await labRes.json()) as {
+      subject: { slug: string };
+      engineStatus: { defaultEngine: string; mssqlAllowedHere: boolean };
+      datasets: Array<{
+        id: string;
+        tables: Array<{ name: string; preview: { rows: unknown[] } }>;
+      }>;
+      exercises: Array<{
+        id: string;
+        starterSql: string;
+        solutionSql: string;
+        requiresMssql: boolean;
+      }>;
+      summary: { total: number; solved: number };
+    };
+    assert.equal(labData.subject.slug, 'co-so-du-lieu');
+    assert.equal(labData.engineStatus.defaultEngine, 'sqlite-tsql');
+    assert.equal(labData.datasets.length, 5);
+    assert.equal(labData.exercises.length, 39);
+    assert.equal(labData.summary.total, 39);
+    assert.equal(labData.summary.solved, 0);
+    assert.ok(labData.datasets[0].tables[0].preview.rows.length > 0);
+    for (const ex of labData.exercises) {
+      assert.equal(ex.starterSql, '', `${ex.id} must start empty without pre-filled SQL`);
+    }
+
+    // 3. Tự kiểm chứng toàn bộ 35 bài cross-engine (ex-01..ex-24, ex-29..ex-39) qua API submit
+    const crossEngineExercises = labData.exercises.filter(
+      (e) => !e.requiresMssql
+    );
+    assert.equal(crossEngineExercises.length, 35);
+    for (const ex of crossEngineExercises) {
+      const subRes = await fetch(`${ctx.baseUrl}/api/sql-lab/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          exerciseId: ex.id,
+          sql: ex.solutionSql,
+          engine: 'sqlite-tsql',
+        }),
+      });
+      assert.equal(subRes.status, 200);
+      const subJson = (await subRes.json()) as {
+        passed: boolean;
+        feedback: string;
+        actual: { ok: boolean; rowCount: number };
+      };
+      assert.equal(
+        subJson.passed,
+        true,
+        `Bài ${ex.id} bị fail khi nộp đáp án chuẩn: ${subJson.feedback}`
+      );
+      assert.ok(subJson.actual.ok && subJson.actual.rowCount > 0);
+    }
+
+    // 4. Kiểm tra tiến độ đã lưu (35/39)
+    const afterOverview = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/sql-lab`, {
+        headers: { Cookie: guestCookie },
+      })
+    ).json()) as { summary: { solved: number } };
+    assert.equal(afterOverview.summary.solved, 35);
+
+    // 4b. Kiểm tra Chạy thử (run) cho bài DDL và bắt lỗi thiếu ràng buộc ở submit DDL
+    const ddlRunRes = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          datasetId: 'qlsx',
+          exerciseId: 'ex-37',
+          sql: "CREATE TABLE ASSIGN (EmpID NVARCHAR(10) NOT NULL REFERENCES EMPLOYEE(EmpID), MachineID NVARCHAR(10) NOT NULL REFERENCES MACHINE(MachineID), ShiftID NVARCHAR(10) NOT NULL REFERENCES SHIFT(ShiftID), Hours INT NOT NULL, PRIMARY KEY (EmpID, MachineID, ShiftID)); INSERT INTO ASSIGN VALUES (N'E01', N'M01', N'S01', 4); SELECT * FROM ASSIGN;",
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { ok: boolean; rowCount: number };
+    assert.equal(ddlRunRes.ok, true);
+    assert.equal(ddlRunRes.rowCount, 1);
+
+    const missingNotNullSub = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          exerciseId: 'ex-36',
+          sql: "CREATE TABLE WORKSHOP (WorkshopID NVARCHAR(10) PRIMARY KEY, Name NVARCHAR(100) NOT NULL); CREATE TABLE MACHINE (MachineID NVARCHAR(10) PRIMARY KEY, Model NVARCHAR(100) NOT NULL, WorkshopID NVARCHAR(10) REFERENCES WORKSHOP(WorkshopID)); INSERT INTO WORKSHOP VALUES (N'W01', N'Xưởng A'), (N'W02', N'Xưởng B'); INSERT INTO MACHINE VALUES (N'M01', N'CNC-200', N'W01'), (N'M02', N'Laser-Pro', N'W02');",
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { passed: boolean; feedback: string };
+    assert.equal(missingNotNullSub.passed, false);
+    assert.match(missingNotNullSub.feedback, /NOT NULL/);
+
+    const badTernaryPkSub = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          exerciseId: 'ex-37',
+          sql: "CREATE TABLE ASSIGN (EmpID NVARCHAR(10) NOT NULL REFERENCES EMPLOYEE(EmpID), MachineID NVARCHAR(10) NOT NULL REFERENCES MACHINE(MachineID), ShiftID NVARCHAR(10) NOT NULL REFERENCES SHIFT(ShiftID), Hours INT NOT NULL, PRIMARY KEY (EmpID, ShiftID)); INSERT INTO ASSIGN VALUES (N'E01', N'M01', N'S01', 4), (N'E01', N'M02', N'S02', 6), (N'E02', N'M01', N'S01', 8), (N'E02', N'M01', N'S02', 5);",
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { passed: boolean; feedback: string };
+    assert.equal(badTernaryPkSub.passed, false);
+
+    const missingAttendsFkSub = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          exerciseId: 'ex-39',
+          sql: "CREATE TABLE ATTENDANCE_RECORD (SID NVARCHAR(10) NOT NULL REFERENCES STUDENT(SID), EID NVARCHAR(10) NOT NULL REFERENCES EVENT(EID), TimeIn VARCHAR(10) NOT NULL, TimeOut VARCHAR(10) NOT NULL, PRIMARY KEY (SID, EID, TimeIn)); INSERT INTO ATTENDANCE_RECORD VALUES (N'S01', N'E01', '08:00', '10:00'), (N'S01', N'E01', '13:00', '15:00'), (N'S02', N'E01', '08:10', '11:00');",
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { passed: boolean; feedback: string };
+    assert.equal(missingAttendsFkSub.passed, false);
+    assert.match(missingAttendsFkSub.feedback, /ATTENDS/);
+
+    // 5. Kiểm tra cô lập RAM: DELETE ở lượt chạy 1 không ảnh hưởng lượt chạy 2
+    const delRun = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          datasetId: 'qlsv',
+          sql: 'DELETE FROM KetQua; DELETE FROM SinhVien;',
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { ok: boolean };
+    assert.equal(delRun.ok, true);
+
+    const checkRun = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          datasetId: 'qlsv',
+          sql: 'SELECT COUNT(*) AS TotalSV FROM SinhVien;',
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { ok: boolean; rows: Array<[number]> };
+    assert.equal(checkRun.ok, true);
+    assert.equal(checkRun.rows[0][0], 6);
+
+    // 6. Chấm sai trả passed=false & chặn lệnh nguy hiểm
+    const wrongSub = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          exerciseId: 'ex-01',
+          sql: 'SELECT MaSV, HoTen FROM SinhVien;',
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { passed: boolean; feedback: string };
+    assert.equal(wrongSub.passed, false);
+    assert.match(wrongSub.feedback, /Số cột chưa khớp/);
+
+    const blockedRun = (await (
+      await fetch(`${ctx.baseUrl}/api/sql-lab/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: guestCookie,
+        },
+        body: JSON.stringify({
+          datasetId: 'qlsv',
+          sql: 'PRAGMA table_info(SinhVien);',
+          engine: 'sqlite-tsql',
+        }),
+      })
+    ).json()) as { ok: boolean; error: string };
+    assert.equal(blockedRun.ok, false);
+    assert.match(blockedRun.error, /bị chặn/);
+
+    // 7. Chặn remote MSSQL khi qua proxy/ngrok (x-forwarded-for)
+    const remoteMssqlRes = await fetch(`${ctx.baseUrl}/api/sql-lab/run`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: guestCookie,
+        'x-forwarded-for': '203.0.113.10',
+      },
+      body: JSON.stringify({
+        datasetId: 'qlsv',
+        sql: 'SELECT 1;',
+        engine: 'mssql',
+      }),
+    });
+    assert.equal(remoteMssqlRes.status, 403);
+
+    // 8. Reset toàn bộ tiến độ qua /api/history?resetStats=true cũng reset sql_lab_progress
+    await fetch(`${ctx.baseUrl}/api/history?resetStats=true`, {
+      method: 'DELETE',
+      headers: { Cookie: guestCookie },
+    });
+    const resetOverview = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects/co-so-du-lieu/sql-lab`, {
+        headers: { Cookie: guestCookie },
+      })
+    ).json()) as { summary: { solved: number } };
+    assert.equal(resetOverview.summary.solved, 0);
+
+    // 9. Smoke test SPA route, JS syntax & CSS
+    const spaHtml = await (
+      await fetch(`${ctx.baseUrl}/subjects/co-so-du-lieu/sql-lab`)
+    ).text();
+    assert.match(spaHtml, /\/dialog\.js/);
+    assert.match(spaHtml, /\/sql-lab\.js/);
+    assert.match(spaHtml, /\/tasks\.js/);
+    assert.match(spaHtml, /\/media\.js/);
+    assert.match(spaHtml, /\/audio-review\.js/);
+    assert.match(spaHtml, /\/ascii-bg\.js/);
+    assert.match(spaHtml, /navCheckinBtn[\s\S]*navMediaBtn[\s\S]*navTaskBtn[\s\S]*navHomeBtn/);
+    assert.doesNotMatch(spaHtml, /<span[^>]*class="nav-task-label"[^>]*>Task<\/span>/);
+    assert.match(spaHtml, /id="navTaskBadge"[^>]*hidden/);
+    assert.match(spaHtml, /navAsciiBtn/);
+    assert.match(spaHtml, /asciiBgCanvas/);
+    assert.match(spaHtml, /asciiBgHud/);
+    assert.match(spaHtml, /asciiHudActions/);
+    assert.match(spaHtml, /asciiHudToggleBtn/);
+    assert.match(spaHtml, /asciiSceneBtn/);
+    assert.match(spaHtml, /asciiStyleBtn/);
+    assert.match(spaHtml, /Hồ &amp; Xích đu|Hồ & Xích đu/);
+
+    const dialogJs = await (await fetch(`${ctx.baseUrl}/dialog.js`)).text();
+    const sqlLabJs = await (await fetch(`${ctx.baseUrl}/sql-lab.js`)).text();
+    const tasksJs = await (await fetch(`${ctx.baseUrl}/tasks.js`)).text();
+    const mediaJs = await (await fetch(`${ctx.baseUrl}/media.js`)).text();
+    const audioRevJs = await (await fetch(`${ctx.baseUrl}/audio-review.js`)).text();
+    const asciiBgJs = await (await fetch(`${ctx.baseUrl}/ascii-bg.js`)).text();
+    const appJs = await (await fetch(`${ctx.baseUrl}/app.js`)).text();
+    new vm.Script(dialogJs, { filename: 'dialog.js' });
+    new vm.Script(sqlLabJs, { filename: 'sql-lab.js' });
+    new vm.Script(tasksJs, { filename: 'tasks.js' });
+    new vm.Script(mediaJs, { filename: 'media.js' });
+    new vm.Script(audioRevJs, { filename: 'audio-review.js' });
+    new vm.Script(asciiBgJs, { filename: 'ascii-bg.js' });
+    new vm.Script(appJs, { filename: 'app.js' });
+    assert.match(dialogJs, /window\.QuizDialog/);
+    assert.match(dialogJs, /window\.QuizToast/);
+    assert.match(tasksJs, /window\.QuizTasks/);
+    assert.match(mediaJs, /window\.QuizMedia/);
+    assert.match(audioRevJs, /window\.QuizAudioReview/);
+    assert.match(asciiBgJs, /window\.QuizAsciiBg/);
+    assert.match(asciiBgJs, /lakeside/);
+    assert.doesNotMatch(asciiBgJs, /rebuildWaterfallScene/);
+    assert.match(asciiBgJs, /setScene/);
+    assert.match(asciiBgJs, /setStyle/);
+    assert.match(asciiBgJs, /summer/);
+    assert.match(asciiBgJs, /autumn/);
+    assert.match(sqlLabJs, /Hiện đáp án/);
+    assert.match(sqlLabJs, /Đặt lại/);
+    assert.match(sqlLabJs, /sqlFillSolutionBtn/);
+    assert.match(sqlLabJs, /sqlExerciseSelect/);
+    assert.match(appJs, /co-so-du-lieu/);
+    assert.match(appJs, /QuizToast\.show/);
+    assert.doesNotMatch(appJs, /renderToast/);
+    assert.match(appJs, /qh_quiz_page_size/);
+    assert.match(appJs, /data-page-size-select/);
+    assert.match(appJs, /data-page-size-custom/);
+    assert.match(appJs, /renderPaginationBar\('top'\)/);
+    assert.match(appJs, /renderPaginationBar\('bottom'\)/);
+    assert.match(appJs, /pagination-\$\{position\}/);
+    assert.match(appJs, /buildPaginationWindow/);
+
+    const timelineJs = await (await fetch(`${ctx.baseUrl}/timeline.js`)).text();
+    const tlApiData = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects/lich-su-dang/timeline`, {
+        headers: { Cookie: guestCookie },
+      })
+    ).json()) as { categories: Array<{ icon: string }> };
+    for (const cat of tlApiData.categories) {
+      assert.equal(cat.icon, '');
+    }
+    const emojiRe = /\p{Extended_Pictographic}|[\u2600-\u27BF]|\uFE0F/u;
+    const nativeDialogRe = /(?:^|[^\w.])(?:window\.)?(?:confirm|alert|prompt)\s*\((?!\s*options\s*\))/m;
+    for (const [label, src] of [
+      ['index.html', spaHtml],
+      ['dialog.js', dialogJs],
+      ['app.js', appJs],
+      ['sql-lab.js', sqlLabJs],
+      ['tasks.js', tasksJs],
+      ['media.js', mediaJs],
+      ['audio-review.js', audioRevJs],
+      ['ascii-bg.js', asciiBgJs],
+      ['timeline.js', timelineJs],
+    ]) {
+      assert.equal(emojiRe.test(src), false, `${label} must not contain emoji/dingbat icons`);
+      if (label !== 'index.html') {
+        assert.equal(
+          nativeDialogRe.test(src),
+          false,
+          `${label} must use QuizDialog popup instead of native confirm/alert/prompt`
+        );
+      }
+    }
+
+    const cssText = await (await fetch(`${ctx.baseUrl}/styles.css`)).text();
+    assert.match(cssText, /\.sql-lab-shell/);
+    assert.match(cssText, /\.sql-editor-textarea/);
+    assert.match(cssText, /\.pagination-bar/);
+    assert.match(cssText, /\.page-size-select/);
+    assert.match(cssText, /\.quiz-dialog-backdrop/);
+    assert.match(cssText, /\.quiz-dialog-card/);
+    assert.match(cssText, /\.quiz-toast-container/);
+    assert.match(cssText, /\.quiz-toast/);
+    assert.match(cssText, /\.ascii-bg-canvas/);
+    assert.match(cssText, /\.ascii-bg-hud/);
+    assert.match(cssText, /\.ascii-hud-toggle-btn/);
+    assert.match(cssText, /\.cal-shell/);
+    assert.match(cssText, /\.cal-week-wrap/);
+    assert.match(cssText, /\.cal-modal/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Clean Session URL (/session), Cookie-backed APIs & Security Hardening', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    // 1. Security headers + SPA route /session + HTTPS Secure cookie detection
+    const spaRes = await fetch(`${ctx.baseUrl}/session`);
+    assert.equal(spaRes.status, 200);
+    assert.equal(spaRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(spaRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(spaRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.match(spaRes.headers.get('content-type') || '', /text\/html/);
+    await spaRes.text();
+
+    const httpsSubjRes = await fetch(`${ctx.baseUrl}/api/subjects`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    assert.equal(httpsSubjRes.status, 200);
+    assert.equal(httpsSubjRes.headers.get('x-guest-token'), null);
+    assert.equal(httpsSubjRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(httpsSubjRes.headers.get('x-content-type-options'), 'nosniff');
+    const httpsGuestRaw = extractCookieRaw(httpsSubjRes, 'qh_guest');
+    assert.match(httpsGuestRaw, /HttpOnly/i);
+    assert.match(httpsGuestRaw, /SameSite=Lax/i);
+    assert.match(httpsGuestRaw, /Secure/i);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestCookieRaw = extractCookieRaw(subjRes, 'qh_guest');
+    assert.doesNotMatch(guestCookieRaw, /;\s*Secure\b/i);
+    const guestA = extractCookiePair(subjRes, 'qh_guest');
+    assert.ok(guestA);
+
+    const quizzesRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/quizzes`,
+      { headers: { Cookie: guestA } }
+    );
+    const quizzesData = (await quizzesRes.json()) as {
+      quizzes: Array<{ id: number }>;
+    };
+    const quizId = quizzesData.quizzes[0].id;
+
+    // 2. Tạo 2 phiên cho Guest A; POST /api/sessions tự gắn qh_active_session (cùng với qh_guest nếu guest mới)
+    const freshCreateRes = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-proto': 'https',
+      },
+      body: JSON.stringify({
+        quizId,
+        mode: 'practice',
+        fromQuestion: 1,
+        toQuestion: 2,
+      }),
+    });
+    assert.equal(freshCreateRes.status, 201);
+    const setCookiesOnFresh = getSetCookies(freshCreateRes);
+    assert.equal(setCookiesOnFresh.length, 2);
+    assert.ok(extractCookieRaw(freshCreateRes, 'qh_guest').includes('Secure'));
+    assert.ok(extractCookieRaw(freshCreateRes, 'qh_active_session').includes('Secure'));
+
+    const s1Res = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        quizId,
+        mode: 'practice',
+        fromQuestion: 1,
+        toQuestion: 3,
+      }),
+    });
+    assert.equal(s1Res.status, 201);
+    const s1 = (await s1Res.json()) as {
+      id: string;
+      questions: Array<{ questionId: number; options: Array<{ optionId: string }> }>;
+    };
+    let cookieA = mergeCookies(guestA, extractCookiePair(s1Res, 'qh_active_session'));
+    assert.ok(cookieA.includes('qh_active_session='));
+
+    const s2Res = await fetch(`${ctx.baseUrl}/api/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        quizId,
+        mode: 'practice',
+        fromQuestion: 4,
+        toQuestion: 5,
+      }),
+    });
+    assert.equal(s2Res.status, 201);
+    const s2 = (await s2Res.json()) as { id: string };
+    cookieA = mergeCookies(cookieA, extractCookiePair(s2Res, 'qh_active_session'));
+
+    // GET /api/session/current phải trả s2 (phiên đang active trong cookie)
+    const curRes1 = await fetch(`${ctx.baseUrl}/api/session/current`, {
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(curRes1.status, 200);
+    const cur1 = (await curRes1.json()) as { id: string };
+    assert.equal(cur1.id, s2.id);
+
+    // POST /api/session/open chuyển active cookie sang s1
+    const openRes = await fetch(`${ctx.baseUrl}/api/session/open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({ sessionId: s1.id }),
+    });
+    assert.equal(openRes.status, 200);
+    const opened = (await openRes.json()) as { id: string };
+    assert.equal(opened.id, s1.id);
+    cookieA = mergeCookies(cookieA, extractCookiePair(openRes, 'qh_active_session'));
+
+    // Trả lời, nộp, đặt lại KHÔNG cần truyền sessionId trong URL hay body
+    const ansRes = await fetch(`${ctx.baseUrl}/api/session/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({
+        questionId: s1.questions[0].questionId,
+        selectedOptionIds: [s1.questions[0].options[0].optionId],
+      }),
+    });
+    assert.equal(ansRes.status, 200);
+
+    const subRes = await fetch(`${ctx.baseUrl}/api/session/submit`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(subRes.status, 200);
+    const subData = (await subRes.json()) as { id: string; submittedAt: string | null };
+    assert.equal(subData.id, s1.id);
+    assert.ok(subData.submittedAt);
+
+    const resetRes = await fetch(`${ctx.baseUrl}/api/session/reset`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(resetRes.status, 200);
+    const resetData = (await resetRes.json()) as {
+      id: string;
+      answeredCount: number;
+      submittedAt: string | null;
+    };
+    assert.equal(resetData.id, s1.id);
+    assert.equal(resetData.answeredCount, 0);
+    assert.equal(resetData.submittedAt, null);
+
+    // Xóa s1 (đang active) -> xóa cookie qh_active_session -> GET /api/session/current trả 404
+    const delActiveRes = await fetch(`${ctx.baseUrl}/api/session/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({ sessionId: s1.id }),
+    });
+    assert.equal(delActiveRes.status, 200);
+    const delSetCookie = extractCookieRaw(delActiveRes, 'qh_active_session');
+    assert.match(delSetCookie, /Max-Age=0/i);
+    cookieA = mergeCookies(cookieA, extractCookiePair(delActiveRes, 'qh_active_session'));
+
+    const afterDelCur = await fetch(`${ctx.baseUrl}/api/session/current`, {
+      headers: { Cookie: cookieA },
+    });
+    assert.equal(afterDelCur.status, 404);
+
+    // 3. Anti-enumeration: Guest B nhận 404 (KHÔNG bao giờ 403) khi chạm vào phiên s2 của Guest A
+    const guestBSubj = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestB = extractCookiePair(guestBSubj, 'qh_guest');
+    const aActiveCookieOnly = extractCookiePair(s2Res, 'qh_active_session');
+
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/open`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: guestB },
+          body: JSON.stringify({ sessionId: s2.id }),
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/sessions/${s2.id}`, {
+          headers: { Cookie: guestB },
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/answer`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: guestB },
+          body: JSON.stringify({
+            sessionId: s2.id,
+            questionId: 1,
+            selectedOptionIds: ['opt_A'],
+          }),
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: guestB },
+          body: JSON.stringify({ sessionId: s2.id }),
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/reset`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: guestB },
+          body: JSON.stringify({ sessionId: s2.id }),
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: guestB },
+          body: JSON.stringify({ sessionId: s2.id }),
+        })
+      ).status,
+      404
+    );
+    // Replay cookie qh_active_session của A kèm qh_guest của B hoặc chữ ký giả mạo -> 404
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/current`, {
+          headers: { Cookie: mergeCookies(guestB, aActiveCookieOnly) },
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${ctx.baseUrl}/api/session/current`, {
+          headers: { Cookie: `${guestA}; qh_active_session=tampered.signature` },
+        })
+      ).status,
+      404
+    );
+
+    // POST /api/history/clear xóa lịch sử & clear cookie
+    const clearPostRes = await fetch(`${ctx.baseUrl}/api/history/clear`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({ resetStats: false }),
+    });
+    assert.equal(clearPostRes.status, 200);
+    assert.match(extractCookieRaw(clearPostRes, 'qh_active_session'), /Max-Age=0/i);
+
+    // 4. Admin login với Secure qua HTTPS + API search/update sạch
+    const adminLoginRes = await fetch(`${ctx.baseUrl}/api/admin/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-proto': 'https',
+      },
+      body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+    });
+    assert.equal(adminLoginRes.status, 200);
+    const adminLoginBody = (await adminLoginRes.json()) as Record<string, unknown>;
+    assert.equal('token' in adminLoginBody, false);
+    const adminRaw = extractCookieRaw(adminLoginRes, 'qh_admin');
+    assert.match(adminRaw, /HttpOnly/i);
+    assert.match(adminRaw, /Secure/i);
+    const adminCookie = extractCookiePair(adminLoginRes, 'qh_admin');
+
+    const searchQRes = await fetch(`${ctx.baseUrl}/api/admin/questions/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ quizId, q: '1' }),
+    });
+    assert.equal(searchQRes.status, 200);
+    const searchQData = (await searchQRes.json()) as {
+      questions: Array<{ id: number; stemMd: string }>;
+    };
+    assert.ok(searchQData.questions.length > 0);
+    const targetQ = searchQData.questions[0];
+
+    const updQRes = await fetch(`${ctx.baseUrl}/api/admin/questions/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        questionId: targetQ.id,
+        stemMd: targetQ.stemMd,
+      }),
+    });
+    assert.equal(updQRes.status, 200);
+
+    // 5. Static guard: app.js không đẩy UUID lên URL bar hoặc URL gọi API session
+    const appJsSrc = await (await fetch(`${ctx.baseUrl}/app.js`)).text();
+    assert.doesNotMatch(appJsSrc, /\/api\/sessions\/\$\{/);
+    assert.doesNotMatch(appJsSrc, /replaceState\([^)]*\/sessions\//);
+    assert.match(appJsSrc, /replaceState\(null,\s*'',\s*'\/session'\)/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Study Tasks & Yesterday Review Calendar API: tạo lịch, checklist, nhắc ôn bài hôm qua & bảo mật chéo', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestA = extractCookiePair(subjRes, 'qh_guest');
+    assert.ok(guestA);
+
+    const guestBRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestB = extractCookiePair(guestBRes, 'qh_guest');
+    assert.ok(guestB);
+
+    const userARow = ctx.db
+      .prepare('SELECT id FROM users WHERE guest_token = ?')
+      .get(decodeURIComponent(guestA.slice('qh_guest='.length))) as { id: number };
+    const quizRow = ctx.db
+      .prepare('SELECT id, title FROM quizzes ORDER BY id ASC LIMIT 1')
+      .get() as { id: number; title: string };
+
+    // Tính hôm nay / hôm qua / ngày mai theo giờ Việt Nam
+    const todayVn = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const shiftDay = (base: string, delta: number) => {
+      const dt = new Date(`${base}T12:00:00Z`);
+      dt.setUTCDate(dt.getUTCDate() + delta);
+      return dt.toISOString().slice(0, 10);
+    };
+    const yesterdayVn = shiftDay(todayVn, -1);
+    const tomorrowVn = shiftDay(todayVn, 1);
+
+    // 1. Tạo 1 phiên làm bài vào ngày hôm qua -> phải xuất hiện trong yesterdayReminders
+    const yesterdaySess = createSession(ctx.db, userARow.id, {
+      quizId: quizRow.id,
+      mode: 'practice',
+      limit: 5,
+      startedAt: new Date(`${yesterdayVn}T10:15:00+07:00`),
+    });
+
+    // Tạo 1 task hôm qua đã xong (remindTomorrow: true) và 1 task hôm qua chưa xong
+    const yDoneRes = await fetch(`${ctx.baseUrl}/api/tasks/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: 'Học Chương 1 hôm qua',
+        taskDate: yesterdayVn,
+        startTime: '19:00',
+        endTime: '20:00',
+        subjectSlug: 'lich-su-dang',
+        remindTomorrow: true,
+        isCompleted: true,
+      }),
+    });
+    assert.equal(yDoneRes.status, 201);
+
+    const yPendingRes = await fetch(`${ctx.baseUrl}/api/tasks/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: 'Đọc lại bài thi thử hôm qua',
+        taskDate: yesterdayVn,
+        allDay: true,
+        isCompleted: false,
+      }),
+    });
+    assert.equal(yPendingRes.status, 201);
+
+    // 2. Lấy GET /api/tasks và kiểm tra yesterdayReminders + badgeCount
+    const ovRes = await fetch(`${ctx.baseUrl}/api/tasks`, {
+      headers: { Cookie: guestA },
+    });
+    assert.equal(ovRes.status, 200);
+    const ov = (await ovRes.json()) as {
+      todayDate: string;
+      yesterdayDate: string;
+      dailySessions: Array<{ id: string }>;
+      yesterdayReminders: Array<{
+        kind: string;
+        title: string;
+        sourceSessionId: string | null;
+        sourceTaskId: number | null;
+        alreadyScheduledToday: boolean;
+      }>;
+      summary: {
+        overdueCount: number;
+        yesterdayReminderCount: number;
+        badgeCount: number;
+      };
+    };
+    assert.equal(ov.todayDate, todayVn);
+    assert.equal(ov.yesterdayDate, yesterdayVn);
+    assert.ok(ov.dailySessions.some((s) => s.id === yesterdaySess.id));
+    assert.ok(ov.yesterdayReminders.some((r) => r.kind === 'session' && r.sourceSessionId === yesterdaySess.id));
+    assert.ok(ov.yesterdayReminders.some((r) => r.kind === 'task_review'));
+    assert.ok(ov.yesterdayReminders.some((r) => r.kind === 'task_carryover'));
+    assert.equal(ov.summary.overdueCount, 1);
+    assert.ok(ov.summary.yesterdayReminderCount >= 3);
+    assert.ok(ov.summary.badgeCount >= 3);
+
+    // 3. Tạo task hôm nay với repeat next_day_review -> tạo 2 task (hôm nay + ôn lại ngày mai)
+    const createMainRes = await fetch(`${ctx.baseUrl}/api/tasks/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: 'Làm 50 câu Mật mã',
+        taskDate: todayVn,
+        startTime: '14:00',
+        endTime: '15:30',
+        color: 'purple',
+        taskType: 'exam',
+        repeatRule: 'next_day_review',
+        subjectSlug: 'mat-ma-hoc-co-so',
+        targetQuestions: 50,
+      }),
+    });
+    assert.equal(createMainRes.status, 201);
+    const createdMain = (await createMainRes.json()) as {
+      createdCount: number;
+      task: { id: number; taskDate: string; color: string; startTime: string };
+    };
+    assert.equal(createdMain.createdCount, 2);
+    assert.equal(createdMain.task.color, 'purple');
+    assert.equal(createdMain.task.startTime, '14:00');
+
+    // Repeat daily -> tạo 7 task
+    const dailyRes = await fetch(`${ctx.baseUrl}/api/tasks/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: 'Ôn nhanh 15p buổi sáng',
+        taskDate: todayVn,
+        startTime: '07:30',
+        endTime: '07:45',
+        repeatRule: 'daily',
+      }),
+    });
+    assert.equal(dailyRes.status, 201);
+    const dailyData = (await dailyRes.json()) as { createdCount: number; task: { id: number } };
+    assert.equal(dailyData.createdCount, 7);
+
+    // 4. Cập nhật task
+    const updRes = await fetch(`${ctx.baseUrl}/api/tasks/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        id: createdMain.task.id,
+        title: 'Làm 60 câu Mật mã',
+        color: 'teal',
+        startTime: '15:00',
+        endTime: '16:30',
+      }),
+    });
+    assert.equal(updRes.status, 200);
+    const updData = (await updRes.json()) as {
+      task: { title: string; color: string; startTime: string };
+    };
+    assert.equal(updData.task.title, 'Làm 60 câu Mật mã');
+    assert.equal(updData.task.color, 'teal');
+    assert.equal(updData.task.startTime, '15:00');
+
+    // 5. Toggle hoàn thành task (remindTomorrow = true) -> tự tạo followUpTask cho ngày mai nếu chưa có
+    const toggleRes = await fetch(`${ctx.baseUrl}/api/tasks/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({ id: dailyData.task.id, isCompleted: true }),
+    });
+    assert.equal(toggleRes.status, 200);
+    const toggleData = (await toggleRes.json()) as {
+      task: { isCompleted: boolean };
+      followUpTask: { taskDate: string; taskType: string; title: string } | null;
+    };
+    assert.equal(toggleData.task.isCompleted, true);
+    assert.ok(toggleData.followUpTask);
+    assert.equal(toggleData.followUpTask?.taskDate, tomorrowVn);
+    assert.equal(toggleData.followUpTask?.taskType, 'review_yesterday');
+    assert.match(toggleData.followUpTask?.title || '', /Ôn tập lại/);
+
+    // 6. Đưa nhắc nhở phiên hôm qua vào lịch hôm nay (idempotent: 201 rồi 200)
+    const sched1 = await fetch(`${ctx.baseUrl}/api/tasks/schedule-review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: `Ôn tập: ${quizRow.title}`,
+        subjectSlug: 'lich-su-dang',
+        quizId: quizRow.id,
+        sourceSessionId: yesterdaySess.id,
+      }),
+    });
+    assert.equal(sched1.status, 201);
+    const sched1Data = (await sched1.json()) as { alreadyExists: boolean };
+    assert.equal(sched1Data.alreadyExists, false);
+
+    const sched2 = await fetch(`${ctx.baseUrl}/api/tasks/schedule-review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        title: `Ôn tập: ${quizRow.title}`,
+        subjectSlug: 'lich-su-dang',
+        quizId: quizRow.id,
+        sourceSessionId: yesterdaySess.id,
+      }),
+    });
+    assert.equal(sched2.status, 200);
+    const sched2Data = (await sched2.json()) as { alreadyExists: boolean };
+    assert.equal(sched2Data.alreadyExists, true);
+
+    // 7. Chặn truy cập chéo user -> 404
+    for (const ep of ['/api/tasks/update', '/api/tasks/toggle', '/api/tasks/delete']) {
+      const crossRes = await fetch(`${ctx.baseUrl}${ep}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: guestB },
+        body: JSON.stringify({ id: createdMain.task.id, title: 'Hack' }),
+      });
+      assert.equal(crossRes.status, 404);
+    }
+
+    // 8. Xóa task & kiểm tra SPA /tasks + /api/tasks/badge
+    const delRes = await fetch(`${ctx.baseUrl}/api/tasks/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({ id: createdMain.task.id }),
+    });
+    assert.equal(delRes.status, 200);
+
+    const badgeRes = await fetch(`${ctx.baseUrl}/api/tasks/badge`, {
+      headers: { Cookie: guestA },
+    });
+    assert.equal(badgeRes.status, 200);
+
+    const tasksSpaRes = await fetch(`${ctx.baseUrl}/tasks`);
+    assert.equal(tasksSpaRes.status, 200);
+    assert.match(tasksSpaRes.headers.get('content-type') || '', /text\/html/);
+    await tasksSpaRes.text();
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, upload stream, tách audio, chép lời SRT, Range audio & bảo mật chéo', async () => {
+  const fakeMp3Bytes = Buffer.from('ID3FAKE-MP3-AUDIO-PAYLOAD-0123456789', 'utf8');
+  const ctx = await startTestContext({
+    mediaRuntime: {
+      extractAudio: async (_inputPath, outputMp3Path) => {
+        fs.writeFileSync(outputMp3Path, fakeMp3Bytes);
+      },
+      probeDuration: async () => 42.5,
+      transcribeAudio: async ({ language, model }) => ({
+        transcriptText: `Xin chào (${language}, ${model}). Nội dung ôn tập Chương 1.`,
+        segments: [
+          { startSec: 0, endSec: 3.5, text: 'Xin chào các bạn.' },
+          { startSec: 3.5, endSec: 8, text: 'Nội dung ôn tập Chương 1.' },
+        ],
+        transcriptSrt:
+          '1\n00:00:00,000 --> 00:00:03,500\nXin chào các bạn.\n\n2\n00:00:03,500 --> 00:00:08,000\nNội dung ôn tập Chương 1.',
+      }),
+    },
+  });
+
+  try {
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestA = extractCookiePair(subjRes, 'qh_guest');
+    assert.ok(guestA);
+
+    const guestBRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestB = extractCookiePair(guestBRes, 'qh_guest');
+    assert.ok(guestB);
+
+    // 1. Lưu cấu hình Gemini API Key -> phải mask key, không bao giờ trả raw key
+    const fakeSecretKey = 'AIzaSyFakeSecretTestKey1234567890ABCD';
+    const saveCfgRes = await fetch(`${ctx.baseUrl}/api/media/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        apiKey: fakeSecretKey,
+        model: 'gemini-2.5-flash',
+      }),
+    });
+    assert.equal(saveCfgRes.status, 200);
+    const savedCfg = (await saveCfgRes.json()) as {
+      hasApiKey: boolean;
+      maskedKey: string | null;
+      model: string;
+    };
+    assert.equal(savedCfg.hasApiKey, true);
+    assert.equal(savedCfg.model, 'gemini-2.5-flash');
+    assert.ok(savedCfg.maskedKey && savedCfg.maskedKey.startsWith('AIza'));
+    assert.ok(!JSON.stringify(savedCfg).includes(fakeSecretKey));
+
+    // 2. Upload stream video.mp4
+    const fakeVideoPayload = 'FAKE_MP4_VIDEO_BYTES_FOR_STREAM_TEST';
+    const uploadRes = await fetch(
+      `${ctx.baseUrl}/api/media/upload?filename=${encodeURIComponent(
+        'bai-giang-chuong-1.mp4'
+      )}&mode=audio_and_text&language=vi&model=gemini-2.5-flash`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          Cookie: guestA,
+        },
+        body: fakeVideoPayload,
+      }
+    );
+    assert.equal(uploadRes.status, 201);
+    const uploadData = (await uploadRes.json()) as { job: { id: string } };
+    const jobId = uploadData.job.id;
+    assert.ok(jobId);
+
+    // Chờ worker nền xử lý xong
+    type MediaJobTestDetail = {
+      status: string;
+      hasAudio: boolean;
+      hasTranscript: boolean;
+      durationSec: number | null;
+      transcriptText: string;
+      segments: Array<{ startSec: number; endSec: number; text: string }>;
+      transcriptSrt: string;
+    };
+    let finalJob: MediaJobTestDetail | null = null;
+
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      const detailRes = await fetch(`${ctx.baseUrl}/api/media/jobs/${jobId}`, {
+        headers: { Cookie: guestA },
+      });
+      assert.equal(detailRes.status, 200);
+      const detailJson = (await detailRes.json()) as {
+        job: MediaJobTestDetail | null;
+      };
+      if (
+        detailJson.job &&
+        (detailJson.job.status === 'done' || detailJson.job.status === 'failed')
+      ) {
+        finalJob = detailJson.job;
+        break;
+      }
+    }
+
+    assert.ok(finalJob);
+    assert.equal(finalJob?.status, 'done');
+    assert.equal(finalJob?.hasAudio, true);
+    assert.equal(finalJob?.hasTranscript, true);
+    assert.equal(finalJob?.durationSec, 42.5);
+    assert.match(finalJob?.transcriptText || '', /Nội dung ôn tập Chương 1/);
+    assert.equal(finalJob?.segments.length, 2);
+
+    // 3. Stream Audio hỗ trợ Range header (206 Partial Content)
+    const rangeRes = await fetch(`${ctx.baseUrl}/api/media/audio/${jobId}`, {
+      headers: {
+        Cookie: guestA,
+        Range: 'bytes=0-14',
+      },
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(
+      rangeRes.headers.get('content-range'),
+      `bytes 0-14/${fakeMp3Bytes.length}`
+    );
+    const partialBuf = Buffer.from(await rangeRes.arrayBuffer());
+    assert.equal(
+      partialBuf.toString('utf8'),
+      Buffer.from(fakeMp3Bytes.subarray(0, 15)).toString('utf8')
+    );
+
+    // 4. Tải xuống .txt, .srt, .mp3
+    const txtRes = await fetch(
+      `${ctx.baseUrl}/api/media/download/${jobId}?format=txt`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(txtRes.status, 200);
+    assert.match(await txtRes.text(), /Nội dung ôn tập Chương 1/);
+
+    const srtRes = await fetch(
+      `${ctx.baseUrl}/api/media/download/${jobId}?format=srt`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(srtRes.status, 200);
+    assert.match(await srtRes.text(), /00:00:00,000 --> 00:00:03,500/);
+
+    const mp3DlRes = await fetch(
+      `${ctx.baseUrl}/api/media/download/${jobId}?format=mp3`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(mp3DlRes.status, 200);
+    const dlBuf = Buffer.from(await mp3DlRes.arrayBuffer());
+    assert.equal(dlBuf.equals(fakeMp3Bytes), true);
+
+    // 5. Chặn truy cập chéo user -> 404
+    const crossGetRes = await fetch(`${ctx.baseUrl}/api/media/jobs/${jobId}`, {
+      headers: { Cookie: guestB },
+    });
+    assert.equal(crossGetRes.status, 404);
+
+    const crossAudioRes = await fetch(`${ctx.baseUrl}/api/media/audio/${jobId}`, {
+      headers: { Cookie: guestB },
+    });
+    assert.equal(crossAudioRes.status, 404);
+
+    const crossDelRes = await fetch(`${ctx.baseUrl}/api/media/jobs/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestB },
+      body: JSON.stringify({ id: jobId }),
+    });
+    assert.equal(crossDelRes.status, 404);
+
+    // 6. Xóa job -> file MP3 trên đĩa cũng được dọn sạch & SPA /media hoạt động
+    const delRes = await fetch(`${ctx.baseUrl}/api/media/jobs/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({ id: jobId }),
+    });
+    assert.equal(delRes.status, 200);
+    assert.equal(fs.existsSync(path.join(ctx.tmpMediaDir, `${jobId}.mp3`)), false);
+
+    const mediaSpaRes = await fetch(`${ctx.baseUrl}/media`);
+    assert.equal(mediaSpaRes.status, 200);
+    assert.match(mediaSpaRes.headers.get('content-type') || '', /text\/html/);
+    await mediaSpaRes.text();
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('OS Audio Review: 46 câu tự luận Hệ điều hành, tiến độ đã thuộc/lượt nghe, static Range 206 MP3 & bảo mật route', async () => {
+  const ctx = await startTestContext();
+  try {
+    syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
+
+    const subjRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestA = extractCookiePair(subjRes, 'qh_guest');
+    assert.ok(guestA);
+
+    const guestBRes = await fetch(`${ctx.baseUrl}/api/subjects`);
+    const guestB = extractCookiePair(guestBRes, 'qh_guest');
+    assert.ok(guestB);
+
+    // 1. Môn khác (kể cả Hệ điều hành Win&Linux) trả 404
+    const wrongSubjRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/lich-su-dang/audio-review`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(wrongSubjRes.status, 404);
+
+    const winLinuxRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/he-dieu-hanh-win-linux/audio-review`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(winLinuxRes.status, 404);
+
+    // 2. Lấy đủ 46 bài ôn tập môn Hệ điều hành (he-dieu-hanh) và xác nhận toàn bộ file MP3 tồn tại
+    const allSubjectsData = (await (
+      await fetch(`${ctx.baseUrl}/api/subjects`, { headers: { Cookie: guestA } })
+    ).json()) as { subjects: Array<{ slug: string; name: string }> };
+    const osSubj = allSubjectsData.subjects.find((s) => s.slug === 'he-dieu-hanh');
+    assert.ok(osSubj);
+    assert.equal(osSubj.name, 'Hệ điều hành');
+
+    const ovRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/he-dieu-hanh/audio-review`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(ovRes.status, 200);
+    const ov = (await ovRes.json()) as {
+      subjectSlug: string;
+      categories: Array<{ id: string }>;
+      items: Array<{
+        id: string;
+        code: string;
+        audioUrl: string;
+        mastered: boolean;
+        playCount: number;
+      }>;
+      summary: { total: number; masteredCount: number; totalPlays: number };
+    };
+    assert.equal(ov.subjectSlug, 'he-dieu-hanh');
+    assert.equal(ov.categories.length, 4);
+    assert.equal(ov.items.length, 46);
+    assert.equal(ov.summary.total, 46);
+    assert.equal(ov.summary.masteredCount, 0);
+
+    for (const item of ov.items) {
+      const diskPath = path.join(
+        PROJECT_ROOT,
+        'web',
+        'public',
+        item.audioUrl.replace(/^\/+/, '')
+      );
+      assert.equal(fs.existsSync(diskPath), true, `Missing asset: ${diskPath}`);
+    }
+
+    // 3. Static MP3 hỗ trợ HTTP Range (206 Partial Content) và full 200
+    const firstAudioUrl = `${ctx.baseUrl}${ov.items[0].audioUrl}`;
+    const fullAudioRes = await fetch(firstAudioUrl);
+    assert.equal(fullAudioRes.status, 200);
+    assert.equal(fullAudioRes.headers.get('accept-ranges'), 'bytes');
+    assert.equal(fullAudioRes.headers.get('content-type'), 'audio/mpeg');
+    const fullBuf = await fullAudioRes.arrayBuffer();
+    assert.ok(fullBuf.byteLength > 1000);
+
+    const rangeAudioRes = await fetch(firstAudioUrl, {
+      headers: { Range: 'bytes=0-127' },
+    });
+    assert.equal(rangeAudioRes.status, 206);
+    assert.match(rangeAudioRes.headers.get('content-range') || '', /^bytes 0-127\/\d+$/);
+    const rangeBuf = await rangeAudioRes.arrayBuffer();
+    assert.equal(rangeBuf.byteLength, 128);
+
+    // 4. Đánh dấu đã thuộc, ghi nhận lượt nghe & cô lập theo user
+    const mRes = await fetch(`${ctx.baseUrl}/api/audio-review/mastered`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        subjectSlug: 'he-dieu-hanh',
+        itemId: 'cau-1-1',
+        mastered: true,
+      }),
+    });
+    assert.equal(mRes.status, 200);
+    const mData = (await mRes.json()) as {
+      item: { mastered: boolean };
+      summary: { masteredCount: number };
+    };
+    assert.equal(mData.item.mastered, true);
+    assert.equal(mData.summary.masteredCount, 1);
+
+    const pRes = await fetch(`${ctx.baseUrl}/api/audio-review/played`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({
+        subjectSlug: 'he-dieu-hanh',
+        itemId: 'cau-1-1',
+      }),
+    });
+    assert.equal(pRes.status, 200);
+    const pData = (await pRes.json()) as {
+      item: { playCount: number };
+      summary: { totalPlays: number };
+    };
+    assert.equal(pData.item.playCount, 1);
+    assert.equal(pData.summary.totalPlays, 1);
+
+    // Guest B vẫn là 0 đã thuộc
+    const ovBRes = await fetch(
+      `${ctx.baseUrl}/api/subjects/he-dieu-hanh/audio-review`,
+      { headers: { Cookie: guestB } }
+    );
+    const ovB = (await ovBRes.json()) as { summary: { masteredCount: number } };
+    assert.equal(ovB.summary.masteredCount, 0);
+
+    // 5. Đặt lại tiến độ & kiểm tra SPA route
+    const resetRes = await fetch(`${ctx.baseUrl}/api/audio-review/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({ subjectSlug: 'he-dieu-hanh' }),
+    });
+    assert.equal(resetRes.status, 200);
+    const resetOv = (await resetRes.json()) as {
+      summary: { masteredCount: number; totalPlays: number };
+    };
+    assert.equal(resetOv.summary.masteredCount, 0);
+    assert.equal(resetOv.summary.totalPlays, 0);
+
+    const spaRes = await fetch(
+      `${ctx.baseUrl}/subjects/he-dieu-hanh/audio-review`
+    );
+    assert.equal(spaRes.status, 200);
+    assert.match(spaRes.headers.get('content-type') || '', /text\/html/);
+    await spaRes.text();
   } finally {
     await ctx.cleanup();
   }

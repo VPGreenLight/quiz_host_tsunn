@@ -9,12 +9,20 @@ interface BufferConstructor {
 
 interface Buffer extends Uint8Array {
   toString(encoding?: string): string;
+  subarray(begin?: number, end?: number): Buffer;
+  equals(otherBuffer: Uint8Array): boolean;
 }
 
 declare var Buffer: BufferConstructor;
 
+declare function setImmediate(
+  callback: (...args: unknown[]) => void,
+  ...args: unknown[]
+): unknown;
+
 declare var process: {
   env: Record<string, string | undefined>;
+  platform: string;
   exitCode?: number;
   exit(code?: number): never;
   on(event: string, listener: (...args: unknown[]) => void): unknown;
@@ -30,12 +38,23 @@ declare module 'node:sqlite' {
     get(...params: unknown[]): unknown;
     all(...params: unknown[]): unknown[];
     run(...params: unknown[]): StatementResult;
+    columns?: () => Array<{
+      name: string;
+      column: string | null;
+      table: string | null;
+      type: string | null;
+    }>;
   }
 
   export class DatabaseSync {
     constructor(location: string);
     exec(sql: string): void;
     prepare(sql: string): StatementSync;
+    function(
+      name: string,
+      optionsOrFn: Record<string, unknown> | ((...args: unknown[]) => unknown),
+      fn?: (...args: unknown[]) => unknown
+    ): void;
     close(): void;
   }
 }
@@ -48,8 +67,17 @@ declare module 'node:fs' {
   }
 
   export interface Stats {
+    size: number;
     isDirectory(): boolean;
     isFile(): boolean;
+  }
+
+  export interface WriteStream {
+    on(event: 'error', listener: (err: Error) => void): this;
+    on(event: 'finish', listener: () => void): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
+    destroy(): void;
+    end(): void;
   }
 
   export function existsSync(p: string): boolean;
@@ -65,18 +93,27 @@ declare module 'node:fs' {
   export function readFileSync(p: string, encoding: 'utf8'): string;
   export function writeFileSync(
     p: string,
-    data: string,
+    data: string | Uint8Array,
     encoding?: 'utf8'
   ): void;
+  export function unlinkSync(p: string): void;
   export function statSync(p: string): Stats;
-  export function createReadStream(p: string): {
+  export function createReadStream(
+    p: string,
+    options?: { start?: number; end?: number }
+  ): {
     pipe(dest: unknown): unknown;
   };
+  export function createWriteStream(p: string): WriteStream;
   export function mkdtempSync(prefix: string): string;
   export function rmSync(
     p: string,
     options?: { recursive?: boolean; force?: boolean }
   ): void;
+
+  export const promises: {
+    readFile(p: string): Promise<Buffer>;
+  };
 
   const fsDefault: {
     existsSync: typeof existsSync;
@@ -84,10 +121,13 @@ declare module 'node:fs' {
     readdirSync: typeof readdirSync;
     readFileSync: typeof readFileSync;
     writeFileSync: typeof writeFileSync;
+    unlinkSync: typeof unlinkSync;
     statSync: typeof statSync;
     createReadStream: typeof createReadStream;
+    createWriteStream: typeof createWriteStream;
     mkdtempSync: typeof mkdtempSync;
     rmSync: typeof rmSync;
+    promises: typeof promises;
   };
   export default fsDefault;
 }
@@ -159,6 +199,15 @@ declare module 'node:http' {
     method?: string;
     url?: string;
     headers: Record<string, string | string[] | undefined>;
+    socket?: {
+      remoteAddress?: string;
+    };
+    on(event: 'data', listener: (chunk: Buffer) => void): this;
+    on(event: 'error', listener: (err: Error) => void): this;
+    on(event: 'aborted', listener: () => void): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
+    pipe<T>(dest: T): T;
+    destroy(error?: Error): this;
   }
 
   interface HttpServerResponse {
@@ -177,6 +226,8 @@ declare module 'node:http' {
     listen(port?: number, host?: string, listeningListener?: () => void): this;
     address(): HttpAddressInfo | string | null;
     close(cb?: (err?: Error) => void): this;
+    closeAllConnections?: () => void;
+    closeIdleConnections?: () => void;
   }
 
   export type IncomingMessage = HttpIncomingMessage;
@@ -249,4 +300,52 @@ declare module 'node:vm' {
     runInNewContext: typeof runInNewContext;
   };
   export default vmDefault;
+}
+
+declare module 'node:child_process' {
+  export interface SpawnSyncOptions {
+    encoding?: 'utf8' | 'utf-8';
+    timeout?: number;
+    windowsHide?: boolean;
+    input?: string;
+    stdio?: string | readonly unknown[];
+  }
+
+  export interface SpawnSyncResult {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+    error?: Error;
+    signal?: string | null;
+  }
+
+  export interface SpawnOptions {
+    windowsHide?: boolean;
+    stdio?: string | readonly unknown[];
+  }
+
+  export interface ChildProcessStream {
+    on(event: 'data', listener: (chunk: Buffer) => void): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
+  }
+
+  export interface ChildProcess {
+    stdout?: ChildProcessStream | null;
+    stderr?: ChildProcessStream | null;
+    on(event: 'error', listener: (err: Error) => void): this;
+    on(event: 'close', listener: (code: number | null) => void): this;
+    on(event: string, listener: (...args: unknown[]) => void): this;
+  }
+
+  export function spawn(
+    command: string,
+    args?: readonly string[],
+    options?: SpawnOptions
+  ): ChildProcess;
+
+  export function spawnSync(
+    command: string,
+    args?: readonly string[],
+    options?: SpawnSyncOptions
+  ): SpawnSyncResult;
 }

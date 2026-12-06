@@ -314,3 +314,195 @@ export interface SubjectTimelinePayload {
   congresses: TimelineCongressRow[];
   comparisons: TimelineComparisonPack[];
 }
+
+export type TaskColor = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'teal';
+
+export type TaskType =
+  | 'study'
+  | 'review_yesterday'
+  | 'wrong_review'
+  | 'exam'
+  | 'custom';
+
+export type TaskRepeatRule = 'none' | 'daily' | 'next_day_review' | 'weekly';
+
+export interface StudyTaskRecord {
+  id: number;
+  title: string;
+  description: string;
+  taskDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  allDay: boolean;
+  color: TaskColor;
+  taskType: TaskType;
+  repeatRule: TaskRepeatRule;
+  subjectSlug: string | null;
+  subjectName: string | null;
+  quizId: number | null;
+  quizTitle: string | null;
+  targetQuestions: number | null;
+  isCompleted: boolean;
+  completedAt: string | null;
+  sourceSessionId: string | null;
+  sourceTaskId: number | null;
+  remindTomorrow: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DailyStudySessionSummary {
+  id: string;
+  date: string;
+  startTime: string;
+  subjectSlug: string;
+  subjectName: string;
+  quizId: number | null;
+  quizTitle: string;
+  mode: QuizMode;
+  answeredCount: number;
+  totalQuestions: number;
+  score: number | null;
+  submittedAt: string | null;
+}
+
+export interface YesterdayReviewItem {
+  key: string;
+  kind: 'session' | 'task_review' | 'task_carryover';
+  title: string;
+  subtitle: string;
+  subjectSlug: string | null;
+  subjectName: string | null;
+  quizId: number | null;
+  quizTitle: string | null;
+  sourceSessionId: string | null;
+  sourceTaskId: number | null;
+  wrongCount: number;
+  answeredCount: number;
+  totalQuestions: number;
+  score: number | null;
+  alreadyScheduledToday: boolean;
+  reviewedToday: boolean;
+  scheduledTaskId: number | null;
+}
+
+export interface TasksSummaryCounts {
+  todayTotal: number;
+  todayCompleted: number;
+  todayPending: number;
+  overdueCount: number;
+  yesterdayReminderCount: number;
+  badgeCount: number;
+}
+
+export interface TasksOverviewPayload {
+  timezone: string;
+  todayDate: string;
+  yesterdayDate: string;
+  nowLocalTime: string;
+  range: {
+    from: string;
+    to: string;
+  };
+  tasks: StudyTaskRecord[];
+  dailySessions: DailyStudySessionSummary[];
+  yesterdayReminders: YesterdayReviewItem[];
+  summary: TasksSummaryCounts;
+}
+
+export type MediaJobMode = 'audio_and_text' | 'audio_only';
+
+export type MediaJobStatus =
+  | 'queued'
+  | 'extracting'
+  | 'transcribing'
+  | 'done'
+  | 'failed';
+
+export interface MediaTranscriptSegment {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+export interface MediaModelOption {
+  id: string;
+  label: string;
+  note: string;
+}
+
+export interface MediaConfigView {
+  hasApiKey: boolean;
+  maskedKey: string | null;
+  keySource: 'db' | 'env' | 'none';
+  model: string;
+  availableModels: MediaModelOption[];
+  ffmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  maxUploadMb: number;
+}
+
+export interface MediaJobSummary {
+  id: string;
+  originalName: string;
+  mediaKind: 'video' | 'audio';
+  mode: MediaJobMode;
+  language: string;
+  model: string;
+  status: MediaJobStatus;
+  progress: number;
+  stageLabel: string;
+  sourceSizeBytes: number;
+  hasAudio: boolean;
+  audioSizeBytes: number;
+  durationSec: number | null;
+  hasTranscript: boolean;
+  errorMessage: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MediaJobDetail extends MediaJobSummary {
+  transcriptText: string;
+  segments: MediaTranscriptSegment[];
+  transcriptSrt: string;
+}
+
+export type AudioReviewCategoryId = 'part1' | 'part2' | 'topic' | 'mix';
+
+export interface AudioReviewCategory {
+  id: AudioReviewCategoryId;
+  label: string;
+  description: string;
+}
+
+export interface AudioReviewItem {
+  id: string;
+  code: string;
+  categoryId: AudioReviewCategoryId;
+  prompt: string;
+  audioUrl: string;
+  durationSec: number;
+  note: string;
+  transcript: string;
+  mastered: boolean;
+  playCount: number;
+  lastPlayedAt: string | null;
+}
+
+export interface AudioReviewSummary {
+  total: number;
+  masteredCount: number;
+  totalDurationSec: number;
+  totalPlays: number;
+}
+
+export interface AudioReviewOverview {
+  subjectSlug: string;
+  subjectName: string;
+  title: string;
+  subtitle: string;
+  categories: AudioReviewCategory[];
+  items: AudioReviewItem[];
+  summary: AudioReviewSummary;
+}

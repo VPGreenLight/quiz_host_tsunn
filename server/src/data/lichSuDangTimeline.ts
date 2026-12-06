@@ -47,25 +47,25 @@ export const LICH_SU_DANG_CATEGORIES: TimelineCategory[] = [
   {
     id: 'congress',
     label: 'Đại hội Đảng',
-    icon: '🏛️',
+    icon: '',
     colorKey: 'crimson',
   },
   {
     id: 'conference',
     label: 'Hội nghị / Cuộc họp',
-    icon: '📑',
+    icon: '',
     colorKey: 'blue',
   },
   {
     id: 'event',
     label: 'Sự kiện / Chiến dịch',
-    icon: '🚩',
+    icon: '',
     colorKey: 'green',
   },
   {
     id: 'policy',
     label: 'Cương lĩnh / Chính sách & Mục tiêu',
-    icon: '📜',
+    icon: '',
     colorKey: 'amber',
   },
 ];

@@ -519,11 +519,8 @@ export function getSessionView(
       }
     | undefined;
 
-  if (!session) {
+  if (!session || session.user_id !== userId) {
     throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
-  }
-  if (session.user_id !== userId) {
-    throw new HttpError(403, 'Bạn không có quyền truy cập phiên làm bài này.');
   }
 
   const autoSubmitted = finalizeExpiredSessionIfNeeded(db, session, userId);
@@ -766,11 +763,8 @@ export function submitAnswer(
       }
     | undefined;
 
-  if (!session) {
+  if (!session || session.user_id !== userId) {
     throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
-  }
-  if (session.user_id !== userId) {
-    throw new HttpError(403, 'Bạn không có quyền thao tác phiên này.');
   }
   if (session.submitted_at !== null) {
     throw new HttpError(409, 'Phiên làm bài đã được nộp.');
@@ -881,9 +875,9 @@ function performSubmit(
       }
     | undefined;
 
-  if (!session) throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
-  if (session.user_id !== userId)
-    throw new HttpError(403, 'Bạn không có quyền nộp phiên này.');
+  if (!session || session.user_id !== userId) {
+    throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
+  }
   if (session.submitted_at !== null) return;
 
   const questionOrder = JSON.parse(session.question_order_json) as number[];
@@ -976,11 +970,8 @@ export function resetSession(
       }
     | undefined;
 
-  if (!session) {
+  if (!session || session.user_id !== userId) {
     throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
-  }
-  if (session.user_id !== userId) {
-    throw new HttpError(403, 'Bạn không có quyền đặt lại phiên này.');
   }
 
   const now = new Date();
@@ -1024,11 +1015,8 @@ export function deleteSession(
     .prepare('SELECT id, user_id FROM quiz_sessions WHERE id = ?')
     .get(sessionId) as { id: string; user_id: number } | undefined;
 
-  if (!session) {
+  if (!session || session.user_id !== userId) {
     throw new HttpError(404, 'Không tìm thấy phiên làm bài.');
-  }
-  if (session.user_id !== userId) {
-    throw new HttpError(403, 'Bạn không có quyền xóa phiên này.');
   }
 
   db.prepare('DELETE FROM quiz_sessions WHERE id = ?').run(sessionId);
@@ -1047,6 +1035,9 @@ export function clearUserHistory(
       .run(userId);
     if (resetStats) {
       db.prepare('DELETE FROM user_question_stats WHERE user_id = ?').run(
+        userId
+      );
+      db.prepare('DELETE FROM sql_lab_progress WHERE user_id = ?').run(
         userId
       );
       deleteUserCheckins(db, userId);
