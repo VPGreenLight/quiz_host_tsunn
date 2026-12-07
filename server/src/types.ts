@@ -442,6 +442,17 @@ export interface MediaConfigView {
   maxUploadMb: number;
 }
 
+export interface MediaJobDiagram {
+  id: string;
+  jobId: string;
+  originalName: string;
+  caption: string;
+  imageUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface MediaJobSummary {
   id: string;
   originalName: string;
@@ -457,6 +468,7 @@ export interface MediaJobSummary {
   audioSizeBytes: number;
   durationSec: number | null;
   hasTranscript: boolean;
+  diagramCount: number;
   errorMessage: string;
   createdAt: string;
   updatedAt: string;
@@ -466,14 +478,21 @@ export interface MediaJobDetail extends MediaJobSummary {
   transcriptText: string;
   segments: MediaTranscriptSegment[];
   transcriptSrt: string;
+  diagrams: MediaJobDiagram[];
 }
 
-export type AudioReviewCategoryId = 'part1' | 'part2' | 'topic' | 'mix';
+export type AudioReviewCategoryId = 'part1' | 'part2';
 
 export interface AudioReviewCategory {
   id: AudioReviewCategoryId;
   label: string;
   description: string;
+}
+
+export interface AudioReviewDiagram {
+  title: string;
+  imageUrl: string;
+  caption?: string;
 }
 
 export interface AudioReviewItem {
@@ -485,6 +504,7 @@ export interface AudioReviewItem {
   durationSec: number;
   note: string;
   transcript: string;
+  diagrams: AudioReviewDiagram[];
   mastered: boolean;
   playCount: number;
   lastPlayedAt: string | null;

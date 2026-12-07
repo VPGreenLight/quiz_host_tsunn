@@ -486,6 +486,7 @@
           updateNavbarMedia();
         },
         onToast: showToast,
+        onPreviewImage: (src, alt) => openImageLightbox(src, alt),
       }
     );
   }
@@ -685,7 +686,7 @@
               <div class="badges" style="margin-bottom:8px;">
                 <span class="badge badge-blue">${s.quizCount} bộ đề</span>
                 <span class="badge">${s.questionCount} câu hỏi</span>
-                ${s.slug === AUDIO_REVIEW_SUBJECT_SLUG ? '<span class="badge badge-purple">46 bài nghe tự luận</span>' : ''}
+                ${s.slug === AUDIO_REVIEW_SUBJECT_SLUG ? '<span class="badge badge-purple">43 bài nghe tự luận</span>' : ''}
                 ${s.attemptedQuestionCount > 0 ? `<span class="badge badge-green">Đã ôn: ${s.attemptedQuestionCount}</span>` : ''}
                 ${s.wrongQuestionCount > 0 ? `<span class="badge badge-red">Đang sai: ${s.wrongQuestionCount}</span>` : ''}
               </div>
@@ -694,7 +695,7 @@
                   hasQuiz
                     ? 'Sẵn sàng ôn tập, thi thử và tạo đề ngẫu nhiên.'
                     : s.slug === AUDIO_REVIEW_SUBJECT_SLUG
-                      ? 'Sẵn sàng nghe ôn 46 bài tự luận Hệ điều hành (Audio Review).'
+                      ? 'Sẵn sàng nghe ôn 43 bài tự luận Hệ điều hành (Audio Review).'
                       : 'Chưa có bộ đề. Bạn có thể thêm file .md vào quiz_doc hoặc upload ở trang Quản trị.'
                 }
               </p>
@@ -1180,7 +1181,7 @@
           <div class="card">
             <p style="margin-top:0;">${
               subject.slug === AUDIO_REVIEW_SUBJECT_SLUG
-                ? `Môn <strong>${escapeHtml(subject.name)}</strong> hiện dùng thư viện 46 bài Nghe ôn Tự luận ở khung phía trên (chưa có bộ đề trắc nghiệm .md).`
+                ? `Môn <strong>${escapeHtml(subject.name)}</strong> hiện dùng thư viện 43 bài Nghe ôn Tự luận ở khung phía trên (chưa có bộ đề trắc nghiệm .md).`
                 : `Môn <strong>${escapeHtml(subject.name)}</strong> chưa có bộ đề nào.`
             }</p>
             <button class="btn btn-primary btn-sm" id="goUploadFromSubjectBtn">Mở trang Quản trị để thêm đề .md</button>
@@ -1378,7 +1379,7 @@
               <div class="tl-entry-main">
                 <h3 style="margin:0 0 3px;">Nghe ôn Tự luận — Hệ điều hành (Audio Review)</h3>
                 <p class="muted" style="margin:0;">
-                  46 bài nghe tổng hợp theo đề thi tự luận (Loại 1 điểm 1.1–1.20, Loại 2 điểm 2.1–2.22, 5 chuyên đề &amp; 2 bài tổng hợp dài) kèm chỉnh tốc độ phát và đánh dấu đã thuộc.
+                  43 bài nghe tự luận theo vở ôn tập (Loại 1 điểm 1.1–1.21, Loại 2 điểm 2.1–2.22) kèm sơ đồ minh họa, văn bản gợi ý, chỉnh tốc độ phát và đánh dấu đã thuộc.
                 </p>
               </div>
               <div class="tl-entry-actions">
@@ -2942,6 +2943,7 @@
           method: 'POST',
           body: JSON.stringify({ subjectSlug: AUDIO_REVIEW_SUBJECT_SLUG }),
         }),
+      onPreviewImage: (src, alt) => openImageLightbox(src, alt),
       onToast: showToast,
     });
   }

@@ -1,12 +1,52 @@
 (function () {
   const SPEED_STORAGE_KEY = 'qh_audio_speed';
+  const VOLUME_STORAGE_KEY = 'qh_audio_volume';
   const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 2];
+
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a.6.6 0 0 0 .92.51l10.6-6.86a.6.6 0 0 0 0-1.02L8.92 4.63A.6.6 0 0 0 8 5.14z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2.2v12H6V6zm3.6 6 8.4 6V6l-8.4 6z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.4-6L6 6v12zm10-12v12h2.2V6H16z"/></svg>',
+    replay10: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.65 9.18"/><path d="M12 5H8.5"/><polyline points="10.5 2.5 8 5 10.5 7.5"/><text x="12" y="15.3" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.4" font-weight="700" font-family="inherit">10</text></svg>',
+    forward10: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a7 7 0 1 0 6.65 9.18"/><path d="M12 5h3.5"/><polyline points="13.5 2.5 16 5 13.5 7.5"/><text x="12" y="15.3" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.4" font-weight="700" font-family="inherit">10</text></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>',
+    repeatOne: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>',
+    volHigh: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
+    volLow: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/></svg>',
+    volMute: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  };
+
+  function loadSavedVolume() {
+    try {
+      const raw = Number(localStorage.getItem(VOLUME_STORAGE_KEY));
+      if (Number.isFinite(raw) && raw >= 0 && raw <= 1) return raw;
+    } catch {
+      // Ignore storage error
+    }
+    return 1;
+  }
+
+  function saveVolume(val) {
+    try {
+      localStorage.setItem(VOLUME_STORAGE_KEY, String(val));
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  function getVolumeIcon(vol, muted) {
+    if (muted || vol <= 0.001) return ICONS.volMute;
+    if (vol < 0.5) return ICONS.volLow;
+    return ICONS.volHigh;
+  }
 
   const uiState = {
     container: null,
     overview: null,
     callbacks: null,
-    activeCategory: 'all', // 'all' | 'part1' | 'part2' | 'topic' | 'mix'
+    activeCategory: 'all', // 'all' | 'part1' | 'part2'
     onlyUnmastered: false,
     searchQuery: '',
     currentId: null,
@@ -14,8 +54,11 @@
     loopOne: false,
     shuffle: false,
     speed: loadSavedSpeed(),
+    volume: loadSavedVolume(),
+    muted: false,
     shouldAutoPlayNext: false,
     lastRecordedPlayKey: '',
+    openStudyPanel: 'none', // 'none' | 'diagrams' | 'transcript'
   };
 
   function loadSavedSpeed() {
@@ -82,7 +125,11 @@
         return false;
       }
       if (q) {
-        const hay = `${foldVi(item.code)} ${foldVi(item.prompt)} ${foldVi(item.note)}`;
+        const diagrams = Array.isArray(item.diagrams) ? item.diagrams : [];
+        const diagramHay = diagrams.length
+          ? `so do ${diagrams.map((d) => `${foldVi(d.title)} ${foldVi(d.caption)}`).join(' ')}`
+          : '';
+        const hay = `${foldVi(item.code)} ${foldVi(item.prompt)} ${foldVi(item.note)} ${diagramHay}`;
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -119,6 +166,9 @@
     uiState.currentId = itemId;
     uiState.shouldAutoPlayNext = Boolean(autoPlay);
     uiState.lastRecordedPlayKey = '';
+    if (!isSame) {
+      uiState.openStudyPanel = 'none';
+    }
     if (isSame && autoPlay) {
       const audioEl = document.getElementById('arAudioPlayer');
       if (audioEl) {
@@ -159,31 +209,113 @@
     `;
   }
 
+  function renderMetaBadgesHtml(item) {
+    const diagrams = Array.isArray(item.diagrams) ? item.diagrams : [];
+    return `
+      <span class="badge badge-blue">${esc(item.code)}</span>
+      <span class="badge ar-badge-cat">${esc(getCategoryLabel(item.categoryId))}</span>
+      <span class="badge">${formatDuration(item.durationSec)}</span>
+      ${diagrams.length > 0 ? `<span class="badge badge-purple">${diagrams.length} sơ đồ</span>` : ''}
+      ${item.playCount > 0 ? `<span class="badge badge-green">Nghe ${item.playCount}x</span>` : ''}
+      ${item.note ? `<span class="badge badge-amber">${esc(item.note)}</span>` : ''}
+    `;
+  }
+
+  function renderStudySectionHtml(item) {
+    const diagrams = Array.isArray(item.diagrams) ? item.diagrams : [];
+    const hasDiagrams = diagrams.length > 0;
+    const hasTranscript = Boolean(item.transcript);
+    if (!hasDiagrams && !hasTranscript) return '';
+
+    let activePanel = uiState.openStudyPanel;
+    if (activePanel === 'diagrams' && !hasDiagrams) activePanel = 'none';
+    if (activePanel === 'transcript' && !hasTranscript) activePanel = 'none';
+
+    const diagBtn = hasDiagrams
+      ? `
+        <button
+          type="button"
+          class="ar-study-toggle is-diagram${activePanel === 'diagrams' ? ' is-open' : ''}"
+          data-ar-study-tab="diagrams"
+          aria-expanded="${activePanel === 'diagrams' ? 'true' : 'false'}"
+        >
+          <span>Sơ đồ minh họa (${diagrams.length})</span>
+          <span class="ar-toggle-state">${activePanel === 'diagrams' ? 'Ẩn' : 'Xem'}</span>
+        </button>
+      `
+      : '';
+
+    const transcriptBtn = hasTranscript
+      ? `
+        <button
+          type="button"
+          class="ar-study-toggle${activePanel === 'transcript' ? ' is-open' : ''}"
+          data-ar-study-tab="transcript"
+          aria-expanded="${activePanel === 'transcript' ? 'true' : 'false'}"
+        >
+          <span>${hasDiagrams ? 'Transcript' : 'Văn bản gợi ý (Transcript)'}</span>
+          <span class="ar-toggle-state">${activePanel === 'transcript' ? 'Ẩn' : 'Xem'}</span>
+        </button>
+      `
+      : '';
+
+    let panelHtml = '';
+    if (activePanel === 'diagrams') {
+      const cards = diagrams
+        .map(
+          (diag) => `
+            <figure class="ar-diagram-card">
+              <figcaption class="ar-diagram-title">${esc(diag.title)}</figcaption>
+              <button
+                type="button"
+                class="ar-diagram-img-btn"
+                data-ar-zoom-src="${esc(diag.imageUrl)}"
+                data-ar-zoom-alt="${esc(diag.title)}"
+                title="Bấm để phóng to sơ đồ"
+              >
+                <img src="${esc(diag.imageUrl)}" alt="${esc(diag.title)}" loading="lazy" />
+                <span class="ar-diagram-zoom-hint">Bấm ảnh để phóng to</span>
+              </button>
+              ${diag.caption ? `<p class="ar-diagram-caption">${esc(diag.caption)}</p>` : ''}
+            </figure>
+          `
+        )
+        .join('');
+      panelHtml = `<div class="ar-study-panel ar-diagram-panel"><div class="ar-diagram-list">${cards}</div></div>`;
+    } else if (activePanel === 'transcript') {
+      panelHtml = `<div class="ar-study-panel ar-transcript-panel"><div class="ar-transcript-body">${esc(
+        item.transcript
+      )}</div></div>`;
+    }
+
+    return `
+      <div class="ar-study-wrap" id="arStudySlot">
+        <div class="ar-study-bar">${diagBtn}${transcriptBtn}</div>
+        ${panelHtml}
+      </div>
+    `;
+  }
+
   function renderPlayerInnerHtml(item) {
     if (!item) {
       return '<p class="muted" style="margin:0;">Không có bài audio nào trong danh sách.</p>';
     }
     const speedBtns = SPEED_PRESETS.map(
       (spd) => `
-      <button type="button" class="btn btn-xs ${
-        uiState.speed === spd ? 'btn-primary' : 'btn-outline'
+      <button type="button" class="ar-speed-pill${
+        uiState.speed === spd ? ' is-active' : ''
       }" data-ar-speed="${spd}">${spd}x</button>
     `
     ).join('');
+    const volPct = Math.round((uiState.muted ? 0 : uiState.volume) * 100);
 
     return `
       <div class="ar-player-meta">
-        <div class="badges">
-          <span class="badge badge-blue">${esc(item.code)}</span>
-          <span class="badge">${esc(getCategoryLabel(item.categoryId))}</span>
-          <span class="badge">${formatDuration(item.durationSec)}</span>
-          ${item.playCount > 0 ? `<span class="badge badge-green">Đã nghe ${item.playCount} lượt</span>` : ''}
-          ${item.note ? `<span class="badge badge-amber">${esc(item.note)}</span>` : ''}
-        </div>
+        <div class="badges">${renderMetaBadgesHtml(item)}</div>
         <button type="button" class="btn btn-sm ${
           item.mastered ? 'btn-success' : 'btn-outline'
         }" id="arToggleMasteredBtn">
-          ${item.mastered ? 'Đã thuộc câu này' : 'Đánh dấu đã thuộc'}
+          ${item.mastered ? 'Đã thuộc' : 'Đánh dấu thuộc'}
         </button>
       </div>
 
@@ -192,46 +324,130 @@
         <h3 class="ar-prompt-text">${esc(item.prompt)}</h3>
       </div>
 
-      <audio id="arAudioPlayer" class="ar-audio-el" controls preload="metadata" src="${esc(
+      <audio id="arAudioPlayer" class="ar-audio-native" preload="metadata" src="${esc(
         item.audioUrl
       )}"></audio>
 
-      <div class="ar-controls-bar">
-        <div class="ar-nav-btns">
-          <button type="button" class="btn btn-outline btn-sm" id="arPrevBtn">Câu trước</button>
-          <button type="button" class="btn btn-outline btn-sm" id="arSeekBackBtn">-10s</button>
-          <button type="button" class="btn btn-outline btn-sm" id="arSeekFwdBtn">+10s</button>
-          <button type="button" class="btn btn-primary btn-sm" id="arNextBtn">Câu tiếp</button>
+      <div class="ar-audio-deck">
+        <div class="ar-progress-row">
+          <span class="ar-time" id="arCurTime">00:00</span>
+          <div class="ar-seek-wrap" id="arSeekWrap" style="--ar-pct: 0%; --ar-buf: 0%;">
+            <div class="ar-seek-track">
+              <div class="ar-seek-buf"></div>
+              <div class="ar-seek-fill"></div>
+            </div>
+            <input
+              type="range"
+              id="arSeekRange"
+              class="ar-seek-input"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+              aria-label="Tua tiến độ phát"
+            />
+          </div>
+          <span class="ar-time" id="arDurTime">${formatDuration(item.durationSec)}</span>
         </div>
 
-        <div class="ar-speed-group" role="group" aria-label="Tốc độ phát">
-          <span class="muted ar-speed-label">Tốc độ:</span>
-          ${speedBtns}
+        <div class="ar-transport-row">
+          <button
+            type="button"
+            class="ar-icon-btn ar-mode-icon${uiState.shuffle ? ' is-active' : ''}"
+            id="arShuffleBtn"
+            aria-pressed="${uiState.shuffle ? 'true' : 'false'}"
+            title="Ngẫu nhiên (${uiState.shuffle ? 'Bật' : 'Tắt'})"
+            aria-label="Ngẫu nhiên"
+          >${ICONS.shuffle}</button>
+          <button
+            type="button"
+            class="ar-icon-btn"
+            id="arPrevBtn"
+            title="Câu trước"
+            aria-label="Câu trước"
+          >${ICONS.prev}</button>
+          <button
+            type="button"
+            class="ar-icon-btn ar-seek-ico"
+            id="arSeekBackBtn"
+            title="Lùi 10 giây"
+            aria-label="Lùi 10 giây"
+          >${ICONS.replay10}</button>
+          <button
+            type="button"
+            class="ar-play-main-btn"
+            id="arPlayPauseBtn"
+            title="Phát"
+            aria-label="Phát"
+          >${ICONS.play}</button>
+          <button
+            type="button"
+            class="ar-icon-btn ar-seek-ico"
+            id="arSeekFwdBtn"
+            title="Tua tới 10 giây"
+            aria-label="Tua tới 10 giây"
+          >${ICONS.forward10}</button>
+          <button
+            type="button"
+            class="ar-icon-btn"
+            id="arNextBtn"
+            title="Câu sau"
+            aria-label="Câu sau"
+          >${ICONS.next}</button>
+          <button
+            type="button"
+            class="ar-icon-btn ar-mode-icon${uiState.loopOne ? ' is-active' : ''}"
+            id="arLoopOneBtn"
+            aria-pressed="${uiState.loopOne ? 'true' : 'false'}"
+            title="Lặp 1 câu (${uiState.loopOne ? 'Bật' : 'Tắt'})"
+            aria-label="Lặp 1 câu"
+          >${ICONS.repeatOne}</button>
         </div>
 
-        <div class="ar-mode-toggles">
-          <button type="button" class="btn btn-xs ${
-            uiState.autoNext ? 'btn-primary' : 'btn-outline'
-          }" id="arAutoNextBtn" aria-pressed="${uiState.autoNext ? 'true' : 'false'}">Tự chuyển bài</button>
-          <button type="button" class="btn btn-xs ${
-            uiState.loopOne ? 'btn-primary' : 'btn-outline'
-          }" id="arLoopOneBtn" aria-pressed="${uiState.loopOne ? 'true' : 'false'}">Lặp 1 câu</button>
-          <button type="button" class="btn btn-xs ${
-            uiState.shuffle ? 'btn-primary' : 'btn-outline'
-          }" id="arShuffleBtn" aria-pressed="${uiState.shuffle ? 'true' : 'false'}">Ngẫu nhiên</button>
+        <div class="ar-utility-row">
+          <div class="ar-speed-group" role="group" aria-label="Tốc độ phát">
+            ${speedBtns}
+          </div>
+
+          <div class="ar-utility-right">
+            <button
+              type="button"
+              class="ar-autoplay-btn${uiState.autoNext ? ' is-active' : ''}"
+              id="arAutoNextBtn"
+              aria-pressed="${uiState.autoNext ? 'true' : 'false'}"
+              title="Tự chuyển bài (${uiState.autoNext ? 'Đang bật' : 'Đang tắt'})"
+              aria-label="Tự chuyển bài"
+            >
+              <span class="ar-autoplay-track">
+                <span class="ar-autoplay-knob">${uiState.autoNext ? ICONS.play : ICONS.pause}</span>
+              </span>
+            </button>
+
+            <div class="ar-volume-group">
+              <button
+                type="button"
+                class="ar-icon-btn ar-vol-btn"
+                id="arMuteBtn"
+                title="Âm lượng / Tắt tiếng"
+                aria-label="Âm lượng"
+              >${getVolumeIcon(uiState.volume, uiState.muted)}</button>
+              <input
+                type="range"
+                id="arVolumeRange"
+                class="ar-vol-range"
+                min="0"
+                max="100"
+                step="1"
+                value="${volPct}"
+                style="--ar-vol: ${volPct}%;"
+                aria-label="Mức âm lượng"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      ${
-        item.transcript
-          ? `
-            <details class="ar-transcript-details">
-              <summary>Xem văn bản gợi ý trả lời</summary>
-              <div class="ar-transcript-body">${esc(item.transcript)}</div>
-            </details>
-          `
-          : ''
-      }
+      ${renderStudySectionHtml(item)}
     `;
   }
 
@@ -239,18 +455,22 @@
     const ov = uiState.overview;
     if (!ov) return '';
     const items = ov.items || [];
+    const categories = ov.categories || [];
+    if (
+      uiState.activeCategory !== 'all' &&
+      !categories.some((c) => c.id === uiState.activeCategory)
+    ) {
+      uiState.activeCategory = 'all';
+    }
     const filteredCount = getFilteredItems().length;
-    const counts = {
-      all: items.length,
-      part1: items.filter((x) => x.categoryId === 'part1').length,
-      part2: items.filter((x) => x.categoryId === 'part2').length,
-      topic: items.filter((x) => x.categoryId === 'topic').length,
-      mix: items.filter((x) => x.categoryId === 'mix').length,
-    };
+    const counts = { all: items.length };
+    for (const c of categories) {
+      counts[c.id] = items.filter((x) => x.categoryId === c.id).length;
+    }
 
     const catBtns = [
       { id: 'all', label: `Tất cả (${counts.all})` },
-      ...(ov.categories || []).map((c) => ({
+      ...categories.map((c) => ({
         id: c.id,
         label: `${c.label} (${counts[c.id] || 0})`,
       })),
@@ -267,12 +487,15 @@
     return `
       <div class="ar-cat-row">${catBtns}</div>
       <div class="ar-search-row">
-        <input
-          type="search"
-          id="arSearchInput"
-          placeholder="Tìm theo số câu (VD: 1.9, 2.15) hoặc từ khóa (bế tắc, đổi trang, PCB)..."
-          value="${esc(uiState.searchQuery)}"
-        />
+        <div class="ar-search-field">
+          <span class="ar-search-ico">${ICONS.search}</span>
+          <input
+            type="search"
+            id="arSearchInput"
+            placeholder="Tìm theo số câu (VD: 1.9, 2.15) hoặc từ khóa (bế tắc, đổi trang, PCB)..."
+            value="${esc(uiState.searchQuery)}"
+          />
+        </div>
         <div class="ar-search-meta">
           <label class="cal-inline-check ar-unmastered-toggle">
             <input type="checkbox" id="arOnlyUnmasteredCheck" ${
@@ -318,6 +541,11 @@
               </span>
             </button>
             <div class="ar-item-right">
+              ${
+                Array.isArray(item.diagrams) && item.diagrams.length > 0
+                  ? `<span class="badge badge-purple ar-diag-badge">${item.diagrams.length} sơ đồ</span>`
+                  : ''
+              }
               <span class="ar-item-dur">${formatDuration(item.durationSec)}</span>
               ${
                 item.playCount > 0
@@ -360,7 +588,9 @@
           tone: 'danger',
           badge: 'Nghe ôn Audio',
           title: 'Đặt lại tiến độ nghe ôn',
-          message: 'Bạn có chắc muốn xóa toàn bộ trạng thái Đã thuộc và số lượt nghe của 46 bài?',
+          message: `Bạn có chắc muốn xóa toàn bộ trạng thái Đã thuộc và số lượt nghe của ${
+            (uiState.overview && uiState.overview.summary && uiState.overview.summary.total) || 43
+          } bài?`,
           confirmText: 'Đặt lại',
           cancelText: 'Hủy',
         });
@@ -391,17 +621,11 @@
     const toggleBtn = document.getElementById('arToggleMasteredBtn');
     if (toggleBtn && item) {
       toggleBtn.className = `btn btn-sm ${item.mastered ? 'btn-success' : 'btn-outline'}`;
-      toggleBtn.textContent = item.mastered ? 'Đã thuộc câu này' : 'Đánh dấu đã thuộc';
+      toggleBtn.textContent = item.mastered ? 'Đã thuộc' : 'Đánh dấu thuộc';
     }
     const metaBadges = document.querySelector('#arPlayerSlot .ar-player-meta .badges');
     if (metaBadges && item) {
-      metaBadges.innerHTML = `
-        <span class="badge badge-blue">${esc(item.code)}</span>
-        <span class="badge">${esc(getCategoryLabel(item.categoryId))}</span>
-        <span class="badge">${formatDuration(item.durationSec)}</span>
-        ${item.playCount > 0 ? `<span class="badge badge-green">Đã nghe ${item.playCount} lượt</span>` : ''}
-        ${item.note ? `<span class="badge badge-amber">${esc(item.note)}</span>` : ''}
-      `;
+      metaBadges.innerHTML = renderMetaBadgesHtml(item);
     }
   }
 
@@ -409,12 +633,102 @@
     const cb = uiState.callbacks || {};
     const audioEl = document.getElementById('arAudioPlayer');
     const item = getCurrentItem();
+    const playPauseBtn = document.getElementById('arPlayPauseBtn');
+    const seekWrap = document.getElementById('arSeekWrap');
+    const seekRange = document.getElementById('arSeekRange');
+    const curTimeEl = document.getElementById('arCurTime');
+    const durTimeEl = document.getElementById('arDurTime');
+    const muteBtn = document.getElementById('arMuteBtn');
+    const volRange = document.getElementById('arVolumeRange');
+    let isSeeking = false;
+
+    function getEffectiveDuration() {
+      if (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        return audioEl.duration;
+      }
+      return item && Number.isFinite(item.durationSec) ? item.durationSec : 0;
+    }
+
+    function syncPlayButton() {
+      if (!playPauseBtn || !audioEl) return;
+      const playing = !audioEl.paused && !audioEl.ended;
+      playPauseBtn.innerHTML = playing ? ICONS.pause : ICONS.play;
+      playPauseBtn.classList.toggle('is-playing', playing);
+      const label = playing ? 'Tạm dừng' : 'Phát';
+      playPauseBtn.title = label;
+      playPauseBtn.setAttribute('aria-label', label);
+    }
+
+    function syncTimeline(overrideSec) {
+      if (!audioEl) return;
+      const dur = getEffectiveDuration();
+      const cur = typeof overrideSec === 'number' ? overrideSec : Number(audioEl.currentTime || 0);
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+      if (curTimeEl) curTimeEl.textContent = formatDuration(cur);
+      if (durTimeEl && dur > 0) durTimeEl.textContent = formatDuration(dur);
+      if (seekWrap) seekWrap.style.setProperty('--ar-pct', `${pct.toFixed(2)}%`);
+      if (seekRange && (!isSeeking || typeof overrideSec === 'number')) {
+        seekRange.value = String(Math.round((pct / 100) * 1000));
+      }
+    }
+
+    function syncBuffered() {
+      if (!audioEl || !seekWrap) return;
+      const dur = getEffectiveDuration();
+      if (dur <= 0 || !audioEl.buffered || audioEl.buffered.length === 0) {
+        seekWrap.style.setProperty('--ar-buf', '0%');
+        return;
+      }
+      const cur = Number(audioEl.currentTime || 0);
+      let bufEnd = audioEl.buffered.end(audioEl.buffered.length - 1);
+      for (let i = 0; i < audioEl.buffered.length; i += 1) {
+        if (audioEl.buffered.start(i) <= cur && cur <= audioEl.buffered.end(i)) {
+          bufEnd = audioEl.buffered.end(i);
+          break;
+        }
+      }
+      const bufPct = Math.min(100, Math.max(0, (bufEnd / dur) * 100));
+      seekWrap.style.setProperty('--ar-buf', `${bufPct.toFixed(2)}%`);
+    }
+
+    function syncVolumeUi() {
+      const effectivePct = Math.round((uiState.muted ? 0 : uiState.volume) * 100);
+      if (muteBtn) {
+        muteBtn.innerHTML = getVolumeIcon(uiState.volume, uiState.muted);
+      }
+      if (volRange) {
+        volRange.value = String(effectivePct);
+        volRange.style.setProperty('--ar-vol', `${effectivePct}%`);
+      }
+    }
 
     if (audioEl) {
       audioEl.playbackRate = uiState.speed;
       audioEl.loop = uiState.loopOne;
+      audioEl.volume = uiState.volume;
+      audioEl.muted = uiState.muted;
+
+      syncPlayButton();
+      syncTimeline();
+      syncBuffered();
+      syncVolumeUi();
+
+      audioEl.onloadedmetadata = () => {
+        syncTimeline();
+        syncBuffered();
+      };
+      audioEl.ondurationchange = () => syncTimeline();
+      audioEl.ontimeupdate = () => syncTimeline();
+      audioEl.onprogress = () => syncBuffered();
+      audioEl.onpause = () => syncPlayButton();
+      audioEl.onvolumechange = () => {
+        uiState.volume = Number(audioEl.volume);
+        uiState.muted = Boolean(audioEl.muted);
+        syncVolumeUi();
+      };
 
       audioEl.onplay = () => {
+        syncPlayButton();
         if (!item || !cb.onRecordPlay) return;
         const playKey = `${item.id}:${audioEl.currentTime < 1 ? 'start' : 'resume'}`;
         if (uiState.lastRecordedPlayKey) return;
@@ -434,6 +748,8 @@
       };
 
       audioEl.onended = () => {
+        syncPlayButton();
+        syncTimeline();
         if (uiState.loopOne) {
           uiState.lastRecordedPlayKey = '';
           audioEl.currentTime = 0;
@@ -452,6 +768,70 @@
         uiState.shouldAutoPlayNext = false;
         audioEl.play().catch(() => {});
       }
+    }
+
+    if (playPauseBtn && audioEl) {
+      playPauseBtn.onclick = () => {
+        if (audioEl.paused || audioEl.ended) {
+          audioEl.play().catch(() => {});
+        } else {
+          audioEl.pause();
+        }
+      };
+    }
+
+    if (seekRange && audioEl) {
+      seekRange.onpointerdown = () => {
+        isSeeking = true;
+      };
+      seekRange.ontouchstart = () => {
+        isSeeking = true;
+      };
+      seekRange.oninput = () => {
+        const dur = getEffectiveDuration();
+        const targetSec = (Number(seekRange.value || 0) / 1000) * dur;
+        syncTimeline(targetSec);
+        if (!isSeeking && Number.isFinite(targetSec)) {
+          audioEl.currentTime = targetSec;
+        }
+      };
+      const commitSeek = () => {
+        const dur = getEffectiveDuration();
+        const targetSec = (Number(seekRange.value || 0) / 1000) * dur;
+        if (Number.isFinite(targetSec)) {
+          audioEl.currentTime = targetSec;
+        }
+        isSeeking = false;
+        syncTimeline();
+      };
+      seekRange.onchange = commitSeek;
+      seekRange.onpointerup = commitSeek;
+      seekRange.ontouchend = commitSeek;
+    }
+
+    if (muteBtn && audioEl) {
+      muteBtn.onclick = () => {
+        uiState.muted = !uiState.muted;
+        if (!uiState.muted && uiState.volume <= 0.001) {
+          uiState.volume = 0.7;
+          saveVolume(uiState.volume);
+        }
+        audioEl.volume = uiState.volume;
+        audioEl.muted = uiState.muted;
+        syncVolumeUi();
+      };
+    }
+
+    if (volRange && audioEl) {
+      volRange.oninput = () => {
+        const nextVol = Math.min(1, Math.max(0, Number(volRange.value || 0) / 100));
+        uiState.volume = nextVol;
+        uiState.muted = nextVol <= 0.001;
+        saveVolume(nextVol);
+        audioEl.volume = nextVol;
+        audioEl.muted = uiState.muted;
+        syncVolumeUi();
+      };
     }
 
     const prevBtn = document.getElementById('arPrevBtn');
@@ -473,7 +853,10 @@
     const back10Btn = document.getElementById('arSeekBackBtn');
     if (back10Btn) {
       back10Btn.onclick = () => {
-        if (audioEl) audioEl.currentTime = Math.max(0, audioEl.currentTime - 10);
+        if (audioEl) {
+          audioEl.currentTime = Math.max(0, audioEl.currentTime - 10);
+          syncTimeline();
+        }
       };
     }
 
@@ -483,6 +866,7 @@
         if (audioEl) {
           const maxT = Number.isFinite(audioEl.duration) ? audioEl.duration : audioEl.currentTime + 10;
           audioEl.currentTime = Math.min(maxT, audioEl.currentTime + 10);
+          syncTimeline();
         }
       };
     }
@@ -495,8 +879,7 @@
         if (audioEl) audioEl.playbackRate = uiState.speed;
         document.querySelectorAll('[data-ar-speed]').forEach((b) => {
           const active = Number(b.getAttribute('data-ar-speed')) === uiState.speed;
-          b.classList.toggle('btn-primary', active);
-          b.classList.toggle('btn-outline', !active);
+          b.classList.toggle('is-active', active);
         });
       };
     });
@@ -505,9 +888,13 @@
     if (autoBtn) {
       autoBtn.onclick = () => {
         uiState.autoNext = !uiState.autoNext;
-        autoBtn.classList.toggle('btn-primary', uiState.autoNext);
-        autoBtn.classList.toggle('btn-outline', !uiState.autoNext);
+        autoBtn.classList.toggle('is-active', uiState.autoNext);
         autoBtn.setAttribute('aria-pressed', uiState.autoNext ? 'true' : 'false');
+        autoBtn.title = `Tự chuyển bài (${uiState.autoNext ? 'Đang bật' : 'Đang tắt'})`;
+        const knob = autoBtn.querySelector('.ar-autoplay-knob');
+        if (knob) {
+          knob.innerHTML = uiState.autoNext ? ICONS.play : ICONS.pause;
+        }
       };
     }
 
@@ -516,9 +903,9 @@
       loopBtn.onclick = () => {
         uiState.loopOne = !uiState.loopOne;
         if (audioEl) audioEl.loop = uiState.loopOne;
-        loopBtn.classList.toggle('btn-primary', uiState.loopOne);
-        loopBtn.classList.toggle('btn-outline', !uiState.loopOne);
+        loopBtn.classList.toggle('is-active', uiState.loopOne);
         loopBtn.setAttribute('aria-pressed', uiState.loopOne ? 'true' : 'false');
+        loopBtn.title = `Lặp 1 câu (${uiState.loopOne ? 'Bật' : 'Tắt'})`;
       };
     }
 
@@ -526,9 +913,9 @@
     if (shuffleBtn) {
       shuffleBtn.onclick = () => {
         uiState.shuffle = !uiState.shuffle;
-        shuffleBtn.classList.toggle('btn-primary', uiState.shuffle);
-        shuffleBtn.classList.toggle('btn-outline', !uiState.shuffle);
+        shuffleBtn.classList.toggle('is-active', uiState.shuffle);
         shuffleBtn.setAttribute('aria-pressed', uiState.shuffle ? 'true' : 'false');
+        shuffleBtn.title = `Ngẫu nhiên (${uiState.shuffle ? 'Bật' : 'Tắt'})`;
       };
     }
 
@@ -536,6 +923,38 @@
     if (masterBtn && item) {
       masterBtn.onclick = () => handleToggleMastered(item.id);
     }
+
+    bindStudyEvents();
+  }
+
+  function bindStudyEvents() {
+    const cb = uiState.callbacks || {};
+    const item = getCurrentItem();
+
+    document.querySelectorAll('[data-ar-study-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        const tab = btn.getAttribute('data-ar-study-tab') || 'none';
+        uiState.openStudyPanel = uiState.openStudyPanel === tab ? 'none' : tab;
+        const slot = document.getElementById('arStudySlot');
+        if (slot && item) {
+          slot.outerHTML = renderStudySectionHtml(item);
+          bindStudyEvents();
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-ar-zoom-src]').forEach((btn) => {
+      btn.onclick = () => {
+        const src = btn.getAttribute('data-ar-zoom-src');
+        const alt = btn.getAttribute('data-ar-zoom-alt') || 'Sơ đồ minh họa';
+        if (!src) return;
+        if (typeof cb.onPreviewImage === 'function') {
+          cb.onPreviewImage(src, alt);
+        } else {
+          window.open(src, '_blank', 'noopener,noreferrer');
+        }
+      };
+    });
   }
 
   async function handleToggleMastered(itemId) {
@@ -662,6 +1081,9 @@
         // Ignore
       }
     }
+    if (document.body) {
+      document.body.classList.remove('ar-view-active');
+    }
     uiState.container = null;
   }
 
@@ -669,6 +1091,9 @@
     uiState.container = container;
     uiState.overview = overview;
     uiState.callbacks = callbacks || {};
+    if (document.body) {
+      document.body.classList.add('ar-view-active');
+    }
 
     const items = (overview && overview.items) || [];
     if (!uiState.currentId || !items.some((x) => x.id === uiState.currentId)) {

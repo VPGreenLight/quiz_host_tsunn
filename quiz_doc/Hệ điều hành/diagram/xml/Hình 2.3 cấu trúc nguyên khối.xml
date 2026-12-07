@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-07T04:30:00.000Z" agent="QuizHost" version="24.0.0" type="device">
+  <diagram id="p_2_3_mono" name="Hình 2.3 Nguyên khối">
+    <mxGraphModel dx="1000" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="600" pageHeight="310" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="h23m_2" value="Cấu trúc nguyên khối của Hệ điều hành" style="text;html=0;align=center;verticalAlign=middle;resizable=0;strokeColor=none;fillColor=none;fontColor=#000000;fontFamily=Helvetica;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="140" y="20" width="380" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_3" value="CĐ ng. dùng" style="text;html=0;align=center;verticalAlign=middle;resizable=0;strokeColor=none;fillColor=none;fontColor=#000000;fontFamily=Helvetica;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="95" width="95" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_4" value="CĐ đặc quyền" style="text;html=0;align=center;verticalAlign=middle;resizable=0;strokeColor=none;fillColor=none;fontColor=#000000;fontFamily=Helvetica;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="185" width="95" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_5" value="" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;fontFamily=Helvetica;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="160" y="75" width="360" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_6" value="Trình UD" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;fontFamily=Helvetica;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="190" y="98" width="130" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_7" value="Trình UD" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;fontFamily=Helvetica;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="98" width="130" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="h23m_8" value="HĐH" style="rounded=0;whiteSpace=wrap;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;fontFamily=Helvetica;fontSize=12;fontStyle=1;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="160" y="160" width="360" height="95" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

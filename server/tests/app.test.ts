@@ -2246,6 +2246,7 @@ test('SQL Server Practice Lab (Hybrid Engine): bài tập, chấm tự động, 
     const tasksJs = await (await fetch(`${ctx.baseUrl}/tasks.js`)).text();
     const mediaJs = await (await fetch(`${ctx.baseUrl}/media.js`)).text();
     const audioRevJs = await (await fetch(`${ctx.baseUrl}/audio-review.js`)).text();
+    const stylesCss = await (await fetch(`${ctx.baseUrl}/styles.css`)).text();
     const asciiBgJs = await (await fetch(`${ctx.baseUrl}/ascii-bg.js`)).text();
     const appJs = await (await fetch(`${ctx.baseUrl}/app.js`)).text();
     new vm.Script(dialogJs, { filename: 'dialog.js' });
@@ -2260,6 +2261,26 @@ test('SQL Server Practice Lab (Hybrid Engine): bài tập, chấm tự động, 
     assert.match(tasksJs, /window\.QuizTasks/);
     assert.match(mediaJs, /window\.QuizMedia/);
     assert.match(audioRevJs, /window\.QuizAudioReview/);
+    assert.match(audioRevJs, /ar-study-toggle/);
+    assert.match(audioRevJs, /ar-view-active/);
+    assert.match(audioRevJs, /ar-audio-deck/);
+    assert.match(audioRevJs, /arPlayPauseBtn/);
+    assert.match(audioRevJs, /arSeekRange/);
+    assert.match(audioRevJs, /ar-autoplay-btn/);
+    assert.match(audioRevJs, /ar-search-field/);
+    assert.match(stylesCss, /input\[type="search"\]/);
+    assert.match(stylesCss, /\.ar-audio-deck\s*\{/);
+    assert.match(stylesCss, /\.ar-player-card\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
+    assert.match(stylesCss, /body\.ar-view-active\s+\.container/);
+    assert.match(stylesCss, /@media\s*\(max-height:\s*540px\)/);
+    assert.match(stylesCss, /\(max-width:\s*960px\)\s*and\s*\(max-height:\s*540px\)/);
+    assert.match(stylesCss, /\.nav-dropdown-menu\s*\{[^}]*overflow-y:\s*auto/);
+    assert.match(stylesCss, /\.quiz-dialog-card\s*\{[^}]*overflow-y:\s*auto/);
+    assert.equal(
+      (stylesCss.match(/\{/g) || []).length,
+      (stylesCss.match(/\}/g) || []).length,
+      'styles.css should have balanced braces'
+    );
     assert.match(asciiBgJs, /window\.QuizAsciiBg/);
     assert.match(asciiBgJs, /lakeside/);
     assert.doesNotMatch(asciiBgJs, /rebuildWaterfallScene/);
@@ -3030,7 +3051,103 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
     const dlBuf = Buffer.from(await mp3DlRes.arrayBuffer());
     assert.equal(dlBuf.equals(fakeMp3Bytes), true);
 
-    // 5. Chặn truy cập chéo user -> 404
+    // 5. Đính kèm ảnh sơ đồ minh họa (kiểm tra định dạng, magic bytes, lấy ảnh & bảo mật chéo)
+    const badSvgRes = await fetch(
+      `${ctx.baseUrl}/api/media/jobs/${jobId}/diagrams?filename=${encodeURIComponent('evil.svg')}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Cookie: guestA },
+        body: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      }
+    );
+    assert.equal(badSvgRes.status, 400);
+
+    const badMagicRes = await fetch(
+      `${ctx.baseUrl}/api/media/jobs/${jobId}/diagrams?filename=${encodeURIComponent('fake.png')}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Cookie: guestA },
+        body: 'NOT_A_REAL_PNG_FILE',
+      }
+    );
+    assert.equal(badMagicRes.status, 400);
+
+    const pngHeader1 = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de',
+      'hex'
+    );
+    const pngHeader2 = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000002000000020802000000fd6472aa',
+      'hex'
+    );
+
+    const diagUpload1 = await fetch(
+      `${ctx.baseUrl}/api/media/jobs/${jobId}/diagrams?filename=${encodeURIComponent(
+        'so-do-anh-xa.png'
+      )}&caption=${encodeURIComponent('Sơ đồ ánh xạ địa chỉ')}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Cookie: guestA },
+        body: pngHeader1,
+      }
+    );
+    assert.equal(diagUpload1.status, 201);
+    const diag1Data = (await diagUpload1.json()) as {
+      diagram: { id: string; caption: string; imageUrl: string };
+      job: { diagramCount: number; diagrams: Array<{ id: string }> };
+    };
+    assert.equal(diag1Data.diagram.caption, 'Sơ đồ ánh xạ địa chỉ');
+    assert.equal(diag1Data.job.diagramCount, 1);
+
+    const diagUpload2 = await fetch(
+      `${ctx.baseUrl}/api/media/jobs/${jobId}/diagrams?filename=${encodeURIComponent(
+        'so-do-luong-xu-ly.png'
+      )}&caption=${encodeURIComponent('Luồng xử lý')}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Cookie: guestA },
+        body: pngHeader2,
+      }
+    );
+    assert.equal(diagUpload2.status, 201);
+    const diag2Data = (await diagUpload2.json()) as {
+      diagram: { id: string };
+      job: { diagramCount: number; diagrams: Array<{ id: string }> };
+    };
+    assert.equal(diag2Data.job.diagramCount, 2);
+    assert.equal(diag2Data.job.diagrams.length, 2);
+
+    const listJobsRes = await fetch(`${ctx.baseUrl}/api/media/jobs`, {
+      headers: { Cookie: guestA },
+    });
+    assert.equal(listJobsRes.status, 200);
+    const listJobsData = (await listJobsRes.json()) as {
+      jobs: Array<{ id: string; diagramCount: number }>;
+    };
+    assert.equal(
+      listJobsData.jobs.find((j) => j.id === jobId)?.diagramCount,
+      2
+    );
+
+    const fetchDiag1 = await fetch(
+      `${ctx.baseUrl}/api/media/diagrams/${diag1Data.diagram.id}`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(fetchDiag1.status, 200);
+    assert.equal(fetchDiag1.headers.get('content-type'), 'image/png');
+    assert.equal(fetchDiag1.headers.get('x-content-type-options'), 'nosniff');
+    const fetchedBuf1 = Buffer.from(await fetchDiag1.arrayBuffer());
+    assert.equal(fetchedBuf1.equals(pngHeader1), true);
+
+    const dlDiag1 = await fetch(
+      `${ctx.baseUrl}/api/media/diagrams/${diag1Data.diagram.id}?download=1`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(dlDiag1.status, 200);
+    assert.match(dlDiag1.headers.get('content-disposition') || '', /^attachment;/);
+    await dlDiag1.arrayBuffer();
+
+    // 6. Chặn truy cập chéo user -> 404 (cả job lẫn ảnh sơ đồ)
     const crossGetRes = await fetch(`${ctx.baseUrl}/api/media/jobs/${jobId}`, {
       headers: { Cookie: guestB },
     });
@@ -3041,6 +3158,29 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
     });
     assert.equal(crossAudioRes.status, 404);
 
+    const crossDiagUpload = await fetch(
+      `${ctx.baseUrl}/api/media/jobs/${jobId}/diagrams?filename=hack.png`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Cookie: guestB },
+        body: pngHeader1,
+      }
+    );
+    assert.equal(crossDiagUpload.status, 404);
+
+    const crossDiagGet = await fetch(
+      `${ctx.baseUrl}/api/media/diagrams/${diag1Data.diagram.id}`,
+      { headers: { Cookie: guestB } }
+    );
+    assert.equal(crossDiagGet.status, 404);
+
+    const crossDiagDel = await fetch(`${ctx.baseUrl}/api/media/jobs/diagrams/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestB },
+      body: JSON.stringify({ id: diag1Data.diagram.id }),
+    });
+    assert.equal(crossDiagDel.status, 404);
+
     const crossDelRes = await fetch(`${ctx.baseUrl}/api/media/jobs/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: guestB },
@@ -3048,7 +3188,33 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
     });
     assert.equal(crossDelRes.status, 404);
 
-    // 6. Xóa job -> file MP3 trên đĩa cũng được dọn sạch & SPA /media hoạt động
+    // 7. Xóa riêng 1 ảnh sơ đồ -> file trên đĩa bị xóa, ảnh thứ 2 vẫn còn
+    const delDiag1Res = await fetch(`${ctx.baseUrl}/api/media/jobs/diagrams/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: guestA },
+      body: JSON.stringify({ id: diag1Data.diagram.id }),
+    });
+    assert.equal(delDiag1Res.status, 200);
+    const delDiag1Json = (await delDiag1Res.json()) as {
+      deleted: boolean;
+      job: { diagramCount: number };
+    };
+    assert.equal(delDiag1Json.deleted, true);
+    assert.equal(delDiag1Json.job.diagramCount, 1);
+    assert.equal(
+      fs.existsSync(
+        path.join(ctx.tmpMediaDir, `${jobId}_diag_${diag1Data.diagram.id}.png`)
+      ),
+      false
+    );
+
+    const goneDiag1Res = await fetch(
+      `${ctx.baseUrl}/api/media/diagrams/${diag1Data.diagram.id}`,
+      { headers: { Cookie: guestA } }
+    );
+    assert.equal(goneDiag1Res.status, 404);
+
+    // 8. Xóa job -> file MP3 và toàn bộ ảnh sơ đồ trên đĩa cũng được dọn sạch & SPA /media hoạt động
     const delRes = await fetch(`${ctx.baseUrl}/api/media/jobs/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: guestA },
@@ -3056,6 +3222,12 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
     });
     assert.equal(delRes.status, 200);
     assert.equal(fs.existsSync(path.join(ctx.tmpMediaDir, `${jobId}.mp3`)), false);
+    assert.equal(
+      fs.existsSync(
+        path.join(ctx.tmpMediaDir, `${jobId}_diag_${diag2Data.diagram.id}.png`)
+      ),
+      false
+    );
 
     const mediaSpaRes = await fetch(`${ctx.baseUrl}/media`);
     assert.equal(mediaSpaRes.status, 200);
@@ -3066,7 +3238,7 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
   }
 });
 
-test('OS Audio Review: 46 câu tự luận Hệ điều hành, tiến độ đã thuộc/lượt nghe, static Range 206 MP3 & bảo mật route', async () => {
+test('OS Audio Review: 43 câu tự luận Hệ điều hành, tiến độ đã thuộc/lượt nghe, static Range 206 MP3 & bảo mật route', async () => {
   const ctx = await startTestContext();
   try {
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
@@ -3092,7 +3264,7 @@ test('OS Audio Review: 46 câu tự luận Hệ điều hành, tiến độ đã
     );
     assert.equal(winLinuxRes.status, 404);
 
-    // 2. Lấy đủ 46 bài ôn tập môn Hệ điều hành (he-dieu-hanh) và xác nhận toàn bộ file MP3 tồn tại
+    // 2. Lấy đủ 43 bài ôn tập môn Hệ điều hành (he-dieu-hanh) và xác nhận toàn bộ file MP3 tồn tại
     const allSubjectsData = (await (
       await fetch(`${ctx.baseUrl}/api/subjects`, { headers: { Cookie: guestA } })
     ).json()) as { subjects: Array<{ slug: string; name: string }> };
@@ -3111,16 +3283,23 @@ test('OS Audio Review: 46 câu tự luận Hệ điều hành, tiến độ đã
       items: Array<{
         id: string;
         code: string;
+        prompt: string;
         audioUrl: string;
+        transcript: string;
+        diagrams: Array<{ title: string; imageUrl: string; caption?: string }>;
         mastered: boolean;
         playCount: number;
       }>;
       summary: { total: number; masteredCount: number; totalPlays: number };
     };
     assert.equal(ov.subjectSlug, 'he-dieu-hanh');
-    assert.equal(ov.categories.length, 4);
-    assert.equal(ov.items.length, 46);
-    assert.equal(ov.summary.total, 46);
+    assert.equal(ov.categories.length, 2);
+    assert.deepEqual(
+      ov.categories.map((c) => c.id),
+      ['part1', 'part2']
+    );
+    assert.equal(ov.items.length, 43);
+    assert.equal(ov.summary.total, 43);
     assert.equal(ov.summary.masteredCount, 0);
 
     for (const item of ov.items) {
@@ -3131,7 +3310,55 @@ test('OS Audio Review: 46 câu tự luận Hệ điều hành, tiến độ đã
         item.audioUrl.replace(/^\/+/, '')
       );
       assert.equal(fs.existsSync(diskPath), true, `Missing asset: ${diskPath}`);
+      assert.ok(
+        typeof item.transcript === 'string' && item.transcript.trim().length > 20,
+        `Missing transcript for ${item.id}`
+      );
+      assert.ok(Array.isArray(item.diagrams), `Missing diagrams array for ${item.id}`);
+      for (const diag of item.diagrams) {
+        const diagDiskPath = path.join(
+          PROJECT_ROOT,
+          'web',
+          'public',
+          diag.imageUrl.replace(/^\/+/, '')
+        );
+        assert.equal(fs.existsSync(diagDiskPath), true, `Missing diagram: ${diagDiskPath}`);
+      }
     }
+
+    const byId = new Map(ov.items.map((x) => [x.id, x]));
+    assert.match(byId.get('cau-1-13')?.prompt || '', /bế tắc/i);
+    assert.match(byId.get('cau-1-14')?.prompt || '', /địa chỉ lô gic/i);
+    assert.match(byId.get('cau-2-3')?.prompt || '', /cấu trúc/i);
+    assert.match(byId.get('cau-2-5')?.prompt || '', /5 trạng thái/i);
+    assert.match(byId.get('cau-2-6')?.prompt || '', /Điều độ tiến trình/i);
+    assert.match(byId.get('cau-2-20')?.prompt || '', /thư mục 1 mức và 2 mức/i);
+    assert.match(byId.get('cau-2-22')?.prompt || '', /không gian trống/i);
+
+    assert.match(byId.get('cau-1-16')?.diagrams[0]?.imageUrl || '', /hinh-1-16-anh-xa-phan-chuong\.png$/);
+    assert.match(byId.get('cau-1-18')?.diagrams[0]?.imageUrl || '', /hinh-1-18-anh-xa-phan-doan\.png$/);
+    assert.equal(byId.get('cau-2-3')?.diagrams.length, 3);
+    assert.match(byId.get('cau-2-3')?.diagrams[0]?.imageUrl || '', /hinh-2-3-cau-truc-nguyen-khoi\.png$/);
+    assert.match(byId.get('cau-2-3')?.diagrams[1]?.imageUrl || '', /hinh-2-3-cau-truc-phan-lop\.png$/);
+    assert.match(byId.get('cau-2-3')?.diagrams[2]?.imageUrl || '', /hinh-2-3-cau-truc-vi-phan\.png$/);
+    assert.match(byId.get('cau-2-4')?.diagrams[0]?.imageUrl || '', /hinh-2-4-don-va-da-chuong-trinh\.png$/);
+    assert.match(byId.get('cau-2-5')?.diagrams[0]?.imageUrl || '', /hinh-2-5-5-trang-thai-tien-trinh\.png$/);
+    assert.match(byId.get('cau-2-14')?.diagrams[0]?.imageUrl || '', /hinh-2-14-phan-doan-va-phan-trang\.png$/);
+    assert.match(byId.get('cau-2-21')?.diagrams[0]?.imageUrl || '', /hinh-2-21-cap-phat-file-lien-tiep\.png$/);
+
+    for (const noDiagId of ['cau-1-15', 'cau-1-17', 'cau-2-17']) {
+      assert.equal(byId.get(noDiagId)?.diagrams.length, 0, `${noDiagId} should not have a diagram`);
+    }
+    for (const removedId of ['tong-hop-1', 'tong-hop-2', 'chuyen-de-5-trang-thai', 'chuyen-de-be-tac']) {
+      assert.equal(byId.has(removedId), false, `${removedId} should be removed`);
+    }
+
+    const diagRes = await fetch(
+      `${ctx.baseUrl}${byId.get('cau-1-16')!.diagrams[0].imageUrl}`
+    );
+    assert.equal(diagRes.status, 200);
+    assert.equal(diagRes.headers.get('content-type'), 'image/png');
+    assert.ok((await diagRes.arrayBuffer()).byteLength > 1000);
 
     // 3. Static MP3 hỗ trợ HTTP Range (206 Partial Content) và full 200
     const firstAudioUrl = `${ctx.baseUrl}${ov.items[0].audioUrl}`;

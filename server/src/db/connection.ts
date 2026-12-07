@@ -189,6 +189,19 @@ export function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS media_job_diagrams (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL REFERENCES media_jobs(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS media_jobs (
       id TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -213,6 +226,19 @@ export function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS media_job_diagrams (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL REFERENCES media_jobs(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS audio_review_progress (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       subject_slug TEXT NOT NULL,
@@ -233,6 +259,7 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_sql_lab_progress_user ON sql_lab_progress(user_id, passed);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_date ON study_tasks(user_id, task_date ASC, all_day DESC, start_time ASC);
     CREATE INDEX IF NOT EXISTS idx_media_jobs_user ON media_jobs(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_media_diagrams_job ON media_job_diagrams(job_id, sort_order, created_at);
     CREATE INDEX IF NOT EXISTS idx_audio_review_user_subj ON audio_review_progress(user_id, subject_slug);
 
     INSERT OR IGNORE INTO audio_review_progress (

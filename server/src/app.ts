@@ -1153,6 +1153,58 @@ export function createAppServer(options: AppServerOptions): http.Server {
         return;
       }
 
+      const mediaDiagramUploadMatch = pathname.match(
+        /^\/api\/media\/jobs\/([^/]+)\/diagrams$/
+      );
+      if (method === 'POST' && mediaDiagramUploadMatch) {
+        const jobId = decodeURIComponent(mediaDiagramUploadMatch[1]);
+        const filename =
+          urlObj.searchParams.get('filename') ||
+          String(req.headers['x-file-name'] || 'diagram.png');
+        const caption = urlObj.searchParams.get('caption') || '';
+        const result = await mediaManager.addJobDiagram({
+          userId: user.id,
+          jobId,
+          req,
+          filename,
+          caption,
+        });
+        sendJson(res, 201, result);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/media/jobs/diagrams/delete') {
+        const body = await readJsonBody<{ id?: string }>(req);
+        sendJson(
+          res,
+          200,
+          mediaManager.deleteJobDiagram(user.id, String(body.id || ''))
+        );
+        return;
+      }
+
+      const mediaDiagramGetMatch = pathname.match(
+        /^\/api\/media\/diagrams\/([^/]+)$/
+      );
+      if (method === 'GET' && mediaDiagramGetMatch) {
+        const diagramId = decodeURIComponent(mediaDiagramGetMatch[1]);
+        const info = mediaManager.getJobDiagramFile(user.id, diagramId);
+        res.statusCode = 200;
+        res.setHeader('Content-Type', info.mimeType);
+        res.setHeader('Content-Length', String(info.sizeBytes));
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (urlObj.searchParams.get('download') === '1') {
+          const encoded = encodeURIComponent(info.downloadName);
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="diagram"; filename*=UTF-8''${encoded}`
+          );
+        }
+        fs.createReadStream(info.filePath).pipe(res);
+        return;
+      }
+
       if (method === 'POST' && pathname === '/api/media/jobs/transcribe') {
         const body = await readJsonBody<{
           id?: string;

@@ -8,6 +8,7 @@ import { HttpError } from './sessionService.ts';
 import type {
   MediaConfigView,
   MediaJobDetail,
+  MediaJobDiagram,
   MediaJobMode,
   MediaJobStatus,
   MediaJobSummary,
@@ -21,6 +22,16 @@ const SETTING_GEMINI_MODEL = 'gemini_model';
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const INLINE_AUDIO_LIMIT_BYTES = 10 * 1024 * 1024;
 const DEFAULT_MAX_UPLOAD_MB = 300;
+const MAX_DIAGRAM_BYTES = 15 * 1024 * 1024;
+const MAX_DIAGRAMS_PER_JOB = 12;
+
+const DIAGRAM_IMAGE_MIMES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
 
 export const AVAILABLE_GEMINI_MODELS: MediaModelOption[] = [
   {
@@ -107,6 +118,19 @@ interface RawMediaJobRow {
   error_message: string;
   created_at: string;
   updated_at: string;
+}
+
+interface RawMediaDiagramRow {
+  id: string;
+  job_id: string;
+  user_id: number;
+  original_name: string;
+  caption: string;
+  file_path: string;
+  mime_type: string;
+  size_bytes: number;
+  sort_order: number;
+  created_at: string;
 }
 
 const JOB_SELECT = `
@@ -836,7 +860,125 @@ async function defaultTranscribeAudioWithGemini(
   }
 }
 
-function mapJobSummary(row: RawMediaJobRow): MediaJobSummary {
+function mapJobDiagram(row: RawMediaDiagramRow): MediaJobDiagram {
+  return {
+    id: row.id,
+    jobId: row.job_id,
+    originalName: row.original_name,
+    caption: row.caption || '',
+    imageUrl: `/api/media/diagrams/${encodeURIComponent(row.id)}`,
+    mimeType: row.mime_type,
+    sizeBytes: row.size_bytes || 0,
+    createdAt: row.created_at,
+  };
+}
+
+function isValidRasterImageHeader(filePath: string, ext: string): boolean {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    if (ext === '.png') {
+      return (
+        bytesRead >= 4 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47
+      );
+    }
+    if (ext === '.jpg' || ext === '.jpeg') {
+      return (
+        bytesRead >= 3 &&
+        buf[0] === 0xff &&
+        buf[1] === 0xd8 &&
+        buf[2] === 0xff
+      );
+    }
+    if (ext === '.gif') {
+      if (bytesRead < 6) return false;
+      const sig = buf.subarray(0, 6).toString('ascii');
+      return sig === 'GIF87a' || sig === 'GIF89a';
+    }
+    if (ext === '.webp') {
+      return (
+        bytesRead >= 12 &&
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close error
+      }
+    }
+  }
+}
+
+async function streamRequestToFile(opts: {
+  req: http.IncomingMessage;
+  targetPath: string;
+  maxBytes: number;
+  limitErrorMessage: string;
+  emptyErrorMessage: string;
+}): Promise<number> {
+  const { req, targetPath, maxBytes, limitErrorMessage, emptyErrorMessage } = opts;
+  const contentLen = Number(req.headers['content-length'] || 0);
+  if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+    throw new HttpError(413, limitErrorMessage);
+  }
+
+  let totalBytes = 0;
+  await new Promise<void>((resolve, reject) => {
+    const writeStream = fs.createWriteStream(targetPath);
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      writeStream.destroy();
+      removeFileQuietly(targetPath);
+      reject(err);
+    };
+
+    req.on('data', (chunk: Buffer) => {
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        fail(new HttpError(413, limitErrorMessage));
+        req.destroy();
+      }
+    });
+
+    req.on('error', (err) => fail(err));
+    req.on('aborted', () =>
+      fail(new HttpError(400, 'Quá trình tải tệp lên bị ngắt giữa chừng.'))
+    );
+    writeStream.on('error', (err) => fail(err));
+    writeStream.on('finish', () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    });
+
+    req.pipe(writeStream);
+  });
+
+  if (totalBytes <= 0) {
+    removeFileQuietly(targetPath);
+    throw new HttpError(400, emptyErrorMessage);
+  }
+  return totalBytes;
+}
+
+function mapJobSummary(row: RawMediaJobRow, diagramCount = 0): MediaJobSummary {
   const hasAudio = Boolean(row.audio_path && fs.existsSync(row.audio_path));
   return {
     id: row.id,
@@ -853,13 +995,17 @@ function mapJobSummary(row: RawMediaJobRow): MediaJobSummary {
     audioSizeBytes: row.audio_size_bytes || 0,
     durationSec: row.duration_sec ?? null,
     hasTranscript: Boolean(row.transcript_text && row.transcript_text.trim()),
+    diagramCount,
     errorMessage: row.error_message || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-function mapJobDetail(row: RawMediaJobRow): MediaJobDetail {
+function mapJobDetail(
+  row: RawMediaJobRow,
+  diagrams: MediaJobDiagram[] = []
+): MediaJobDetail {
   let segments: MediaTranscriptSegment[] = [];
   try {
     segments = JSON.parse(row.transcript_segments_json || '[]') as MediaTranscriptSegment[];
@@ -867,10 +1013,11 @@ function mapJobDetail(row: RawMediaJobRow): MediaJobDetail {
     segments = [];
   }
   return {
-    ...mapJobSummary(row),
+    ...mapJobSummary(row, diagrams.length),
     transcriptText: row.transcript_text || '',
     segments,
     transcriptSrt: row.transcript_srt || '',
+    diagrams,
   };
 }
 
@@ -910,6 +1057,21 @@ export interface MediaManager {
     userId: number,
     jobId: string
   ) => { filePath: string; downloadName: string; sizeBytes: number };
+  addJobDiagram: (opts: {
+    userId: number;
+    jobId: string;
+    req: http.IncomingMessage;
+    filename: string;
+    caption?: string;
+  }) => Promise<{ diagram: MediaJobDiagram; job: MediaJobDetail }>;
+  deleteJobDiagram: (
+    userId: number,
+    diagramId: string
+  ) => { deleted: boolean; id: string; jobId: string; job: MediaJobDetail };
+  getJobDiagramFile: (
+    userId: number,
+    diagramId: string
+  ) => { filePath: string; mimeType: string; downloadName: string; sizeBytes: number };
 }
 
 export function createMediaManager(options: {
@@ -1086,12 +1248,32 @@ export function createMediaManager(options: {
     setImmediate(runNextInQueue);
   };
 
+  const listDiagramsForJob = (jobId: string): MediaJobDiagram[] => {
+    const rows = db
+      .prepare(
+        `SELECT id, job_id, user_id, original_name, caption, file_path, mime_type, size_bytes, sort_order, created_at
+         FROM media_job_diagrams
+         WHERE job_id = ?
+         ORDER BY sort_order ASC, created_at ASC`
+      )
+      .all(jobId) as RawMediaDiagramRow[];
+    return rows
+      .filter((r) => Boolean(r.file_path && fs.existsSync(r.file_path)))
+      .map(mapJobDiagram);
+  };
+
   return {
     listJobs(userId) {
       const rows = db
         .prepare(`${JOB_SELECT} WHERE user_id = ? ORDER BY created_at DESC LIMIT 40`)
         .all(userId) as RawMediaJobRow[];
-      const jobs = rows.map(mapJobSummary);
+      const countRows = db
+        .prepare(
+          'SELECT job_id, COUNT(*) AS cnt FROM media_job_diagrams WHERE user_id = ? GROUP BY job_id'
+        )
+        .all(userId) as Array<{ job_id: string; cnt: number }>;
+      const diagramCountMap = new Map(countRows.map((r) => [r.job_id, Number(r.cnt || 0)]));
+      const jobs = rows.map((row) => mapJobSummary(row, diagramCountMap.get(row.id) || 0));
       const activeCount = jobs.filter(
         (j) =>
           j.status === 'queued' ||
@@ -1106,7 +1288,8 @@ export function createMediaManager(options: {
     },
 
     getJob(userId, jobId) {
-      return mapJobDetail(getOwnedRow(userId, jobId));
+      const row = getOwnedRow(userId, jobId);
+      return mapJobDetail(row, listDiagramsForJob(row.id));
     },
 
     async uploadAndQueue({ userId, req, filename, mode, language, model }) {
@@ -1123,62 +1306,16 @@ export function createMediaManager(options: {
       }
 
       const maxBytes = getMaxUploadMb() * 1024 * 1024;
-      const contentLen = Number(req.headers['content-length'] || 0);
-      if (Number.isFinite(contentLen) && contentLen > maxBytes) {
-        throw new HttpError(
-          413,
-          `Tệp vượt quá giới hạn dung lượng (${getMaxUploadMb()} MB).`
-        );
-      }
-
       const jobId = crypto.randomUUID();
       const tempSourcePath = path.join(mediaDir, `${jobId}_src${ext}`);
 
-      let totalBytes = 0;
-      await new Promise<void>((resolve, reject) => {
-        const writeStream = fs.createWriteStream(tempSourcePath);
-        let settled = false;
-
-        const fail = (err: Error) => {
-          if (settled) return;
-          settled = true;
-          writeStream.destroy();
-          removeFileQuietly(tempSourcePath);
-          reject(err);
-        };
-
-        req.on('data', (chunk: Buffer) => {
-          totalBytes += chunk.length;
-          if (totalBytes > maxBytes) {
-            fail(
-              new HttpError(
-                413,
-                `Tệp vượt quá giới hạn dung lượng (${getMaxUploadMb()} MB).`
-              )
-            );
-            req.destroy();
-          }
-        });
-
-        req.on('error', (err) => fail(err));
-        req.on('aborted', () =>
-          fail(new HttpError(400, 'Quá trình tải tệp lên bị ngắt giữa chừng.'))
-        );
-        writeStream.on('error', (err) => fail(err));
-        writeStream.on('finish', () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        });
-
-        req.pipe(writeStream);
+      const totalBytes = await streamRequestToFile({
+        req,
+        targetPath: tempSourcePath,
+        maxBytes,
+        limitErrorMessage: `Tệp vượt quá giới hạn dung lượng (${getMaxUploadMb()} MB).`,
+        emptyErrorMessage: 'Tệp tải lên đang bị rỗng.',
       });
-
-      if (totalBytes <= 0) {
-        removeFileQuietly(tempSourcePath);
-        throw new HttpError(400, 'Tệp tải lên đang bị rỗng.');
-      }
 
       const resolvedMode: MediaJobMode =
         mode === 'audio_only' ? 'audio_only' : 'audio_and_text';
@@ -1208,7 +1345,8 @@ export function createMediaManager(options: {
       );
 
       enqueue(jobId, false);
-      return mapJobDetail(getOwnedRow(userId, jobId));
+      const createdRow = getOwnedRow(userId, jobId);
+      return mapJobDetail(createdRow, listDiagramsForJob(createdRow.id));
     },
 
     retryTranscribe(userId, jobId, opts) {
@@ -1247,17 +1385,24 @@ export function createMediaManager(options: {
       });
 
       enqueue(row.id, true);
-      return mapJobDetail(getOwnedRow(userId, row.id));
+      const updatedRow = getOwnedRow(userId, row.id);
+      return mapJobDetail(updatedRow, listDiagramsForJob(updatedRow.id));
     },
 
     deleteJob(userId, jobId) {
       const row = getOwnedRow(userId, jobId);
+      const diagramRows = db
+        .prepare('SELECT file_path FROM media_job_diagrams WHERE job_id = ? AND user_id = ?')
+        .all(row.id, userId) as Array<{ file_path: string }>;
       db.prepare('DELETE FROM media_jobs WHERE id = ? AND user_id = ?').run(
         row.id,
         userId
       );
       removeFileQuietly(row.source_path);
       removeFileQuietly(row.audio_path);
+      for (const diag of diagramRows) {
+        removeFileQuietly(diag.file_path);
+      }
       return { deleted: true, id: row.id };
     },
 
@@ -1274,6 +1419,136 @@ export function createMediaManager(options: {
       return {
         filePath: row.audio_path,
         downloadName: `${baseName || 'audio'}.mp3`,
+        sizeBytes: stat.size,
+      };
+    },
+
+    async addJobDiagram({ userId, jobId, req, filename, caption }) {
+      const row = getOwnedRow(userId, jobId);
+      const countRow = db
+        .prepare('SELECT COUNT(*) AS cnt FROM media_job_diagrams WHERE job_id = ?')
+        .get(row.id) as { cnt: number };
+      if (Number(countRow?.cnt || 0) >= MAX_DIAGRAMS_PER_JOB) {
+        throw new HttpError(
+          400,
+          `Mỗi tác vụ chỉ hỗ trợ tối đa ${MAX_DIAGRAMS_PER_JOB} ảnh sơ đồ.`
+        );
+      }
+
+      const originalName = sanitizeOriginalFilename(filename || 'diagram.png');
+      const ext = path.extname(originalName).toLowerCase();
+      const mimeType = DIAGRAM_IMAGE_MIMES[ext];
+      if (!mimeType) {
+        throw new HttpError(
+          400,
+          'Định dạng ảnh sơ đồ chưa hỗ trợ. Chỉ hỗ trợ PNG, JPG, JPEG, WEBP, GIF.'
+        );
+      }
+
+      const diagramId = crypto.randomUUID();
+      const targetPath = path.join(mediaDir, `${row.id}_diag_${diagramId}${ext}`);
+      const sizeBytes = await streamRequestToFile({
+        req,
+        targetPath,
+        maxBytes: MAX_DIAGRAM_BYTES,
+        limitErrorMessage: 'Ảnh sơ đồ vượt quá giới hạn 15 MB.',
+        emptyErrorMessage: 'Tệp ảnh sơ đồ đang bị rỗng.',
+      });
+
+      if (!isValidRasterImageHeader(targetPath, ext)) {
+        removeFileQuietly(targetPath);
+        throw new HttpError(400, 'Tệp ảnh sơ đồ không hợp lệ hoặc bị hỏng.');
+      }
+
+      const cleanCaption = String(caption || '')
+        .replace(/[\u0000-\u001f]/g, '')
+        .trim()
+        .slice(0, 200);
+      const maxOrderRow = db
+        .prepare(
+          'SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM media_job_diagrams WHERE job_id = ?'
+        )
+        .get(row.id) as { maxOrder: number };
+      const sortOrder = Number(maxOrderRow?.maxOrder ?? -1) + 1;
+
+      db.prepare(
+        `INSERT INTO media_job_diagrams (
+           id, job_id, user_id, original_name, caption, file_path, mime_type, size_bytes, sort_order
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        diagramId,
+        row.id,
+        userId,
+        originalName,
+        cleanCaption,
+        targetPath,
+        mimeType,
+        sizeBytes,
+        sortOrder
+      );
+
+      const inserted = db
+        .prepare(
+          `SELECT id, job_id, user_id, original_name, caption, file_path, mime_type, size_bytes, sort_order, created_at
+           FROM media_job_diagrams WHERE id = ?`
+        )
+        .get(diagramId) as RawMediaDiagramRow;
+
+      return {
+        diagram: mapJobDiagram(inserted),
+        job: mapJobDetail(row, listDiagramsForJob(row.id)),
+      };
+    },
+
+    deleteJobDiagram(userId, diagramId) {
+      const cleanId = String(diagramId || '').trim();
+      if (!cleanId) {
+        throw new HttpError(400, 'Thiếu mã ảnh sơ đồ.');
+      }
+      const diag = db
+        .prepare(
+          `SELECT id, job_id, user_id, original_name, caption, file_path, mime_type, size_bytes, sort_order, created_at
+           FROM media_job_diagrams WHERE id = ?`
+        )
+        .get(cleanId) as RawMediaDiagramRow | undefined;
+      if (!diag || diag.user_id !== userId) {
+        throw new HttpError(404, 'Không tìm thấy ảnh sơ đồ.');
+      }
+
+      db.prepare('DELETE FROM media_job_diagrams WHERE id = ? AND user_id = ?').run(
+        diag.id,
+        userId
+      );
+      removeFileQuietly(diag.file_path);
+
+      const parentRow = getOwnedRow(userId, diag.job_id);
+      return {
+        deleted: true,
+        id: diag.id,
+        jobId: diag.job_id,
+        job: mapJobDetail(parentRow, listDiagramsForJob(parentRow.id)),
+      };
+    },
+
+    getJobDiagramFile(userId, diagramId) {
+      const cleanId = String(diagramId || '').trim();
+      if (!cleanId) {
+        throw new HttpError(400, 'Thiếu mã ảnh sơ đồ.');
+      }
+      const diag = db
+        .prepare(
+          `SELECT id, job_id, user_id, original_name, caption, file_path, mime_type, size_bytes, sort_order, created_at
+           FROM media_job_diagrams WHERE id = ?`
+        )
+        .get(cleanId) as RawMediaDiagramRow | undefined;
+      if (!diag || diag.user_id !== userId || !diag.file_path || !fs.existsSync(diag.file_path)) {
+        throw new HttpError(404, 'Không tìm thấy ảnh sơ đồ.');
+      }
+      const stat = fs.statSync(diag.file_path);
+      return {
+        filePath: diag.file_path,
+        mimeType: diag.mime_type,
+        downloadName: diag.original_name || 'diagram.png',
         sizeBytes: stat.size,
       };
     },

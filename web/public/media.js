@@ -1,4 +1,8 @@
 (function () {
+  const MAX_DIAGRAMS_PER_JOB = 12;
+  const MAX_DIAGRAM_BYTES = 15 * 1024 * 1024;
+  const DIAGRAM_ALLOWED_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+
   const uiState = {
     container: null,
     config: null,
@@ -8,11 +12,14 @@
     activeTab: 'text', // 'text' | 'segments'
     configOpen: false,
     selectedFile: null,
+    pendingDiagrams: [],
     uploadMode: 'audio_and_text',
     uploadLanguage: 'vi',
     uploadModel: '',
     uploading: false,
+    uploadingDiagrams: false,
     uploadPercent: 0,
+    uploadStageText: '',
     pollTimer: null,
     callbacks: null,
   };
@@ -61,8 +68,94 @@
     }
   }
 
+  function clearPendingDiagrams() {
+    for (const item of uiState.pendingDiagrams || []) {
+      if (item && item.previewUrl) {
+        try {
+          URL.revokeObjectURL(item.previewUrl);
+        } catch {
+          // Ignore revoke error
+        }
+      }
+    }
+    uiState.pendingDiagrams = [];
+  }
+
+  function getFileExt(name) {
+    const raw = String(name || '');
+    const dot = raw.lastIndexOf('.');
+    return dot >= 0 ? raw.slice(dot).toLowerCase() : '';
+  }
+
+  function getFileBaseName(name) {
+    const raw = String(name || '');
+    const dot = raw.lastIndexOf('.');
+    return dot > 0 ? raw.slice(0, dot) : raw || 'Sơ đồ';
+  }
+
+  function addPendingDiagramFiles(fileList, toast) {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+
+    let added = 0;
+    for (const f of incoming) {
+      if (uiState.pendingDiagrams.length >= MAX_DIAGRAMS_PER_JOB) {
+        if (toast) {
+          toast('error', `Mỗi tác vụ chỉ hỗ trợ tối đa ${MAX_DIAGRAMS_PER_JOB} ảnh sơ đồ.`);
+        }
+        break;
+      }
+      const ext = getFileExt(f.name);
+      if (!DIAGRAM_ALLOWED_EXT.has(ext)) {
+        if (toast) {
+          toast('error', `Ảnh "${f.name}" chưa hỗ trợ. Chỉ chọn PNG, JPG, WEBP hoặc GIF.`);
+        }
+        continue;
+      }
+      if (!f.size || f.size > MAX_DIAGRAM_BYTES) {
+        if (toast) {
+          toast('error', `Ảnh "${f.name}" rỗng hoặc vượt quá giới hạn 15 MB.`);
+        }
+        continue;
+      }
+      uiState.pendingDiagrams.push({
+        id: `pdiag_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        file: f,
+        previewUrl: URL.createObjectURL(f),
+        caption: '',
+      });
+      added += 1;
+    }
+
+    if (added > 0) {
+      renderCurrent();
+    }
+  }
+
+  async function uploadSingleDiagram(jobId, file, caption) {
+    const params = new URLSearchParams({
+      filename: file.name || 'diagram.png',
+      caption: String(caption || '').trim(),
+    });
+    const res = await fetch(
+      `/api/media/jobs/${encodeURIComponent(jobId)}/diagrams?${params.toString()}`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Tải ảnh sơ đồ thất bại (HTTP ${res.status})`);
+    }
+    return data;
+  }
+
   function destroy() {
     stopPolling();
+    clearPendingDiagrams();
     uiState.container = null;
   }
 
@@ -126,7 +219,32 @@
           }
           try {
             await refreshJobsAndSelected();
+            const active = document.activeElement;
+            if (active && active.id === 'mediaApiKeyInput') {
+              return;
+            }
+            const captionId =
+              active && active.getAttribute ? active.getAttribute('data-pending-caption') : null;
+            const selStart = captionId ? active.selectionStart : null;
+            const selEnd = captionId ? active.selectionEnd : null;
+
             renderCurrent();
+
+            if (captionId) {
+              const restored = uiState.container.querySelector(
+                `[data-pending-caption="${captionId}"]`
+              );
+              if (restored) {
+                restored.focus();
+                if (typeof selStart === 'number' && typeof selEnd === 'number') {
+                  try {
+                    restored.setSelectionRange(selStart, selEnd);
+                  } catch {
+                    // Ignore selection errors
+                  }
+                }
+              }
+            }
             if (!hasActiveJobs()) {
               stopPolling();
             }
@@ -393,6 +511,86 @@
         }
 
         ${audioHtml}
+
+        <div class="media-diagrams-box">
+          <div class="media-diagrams-head">
+            <div class="media-diagrams-title-wrap">
+              <strong>Sơ đồ minh họa trình bày</strong>
+              ${
+                Array.isArray(job.diagrams) && job.diagrams.length > 0
+                  ? `<span class="badge">${job.diagrams.length} hình</span>`
+                  : ''
+              }
+            </div>
+            <label
+              class="btn btn-outline btn-xs media-add-diagram-btn${
+                uiState.uploadingDiagrams ? ' is-disabled' : ''
+              }"
+              for="mediaDetailDiagramInput"
+            >
+              <input
+                type="file"
+                id="mediaDetailDiagramInput"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                hidden
+                ${uiState.uploadingDiagrams ? 'disabled' : ''}
+              />
+              ${uiState.uploadingDiagrams ? 'Đang tải ảnh...' : '+ Thêm ảnh sơ đồ'}
+            </label>
+          </div>
+          ${
+            Array.isArray(job.diagrams) && job.diagrams.length > 0
+              ? `
+                <div class="media-diagrams-grid${
+                  job.diagrams.length === 1 ? ' is-single' : ''
+                }">
+                  ${job.diagrams
+                    .map((d) => {
+                      const title = d.caption || getFileBaseName(d.originalName);
+                      return `
+                        <div class="media-diagram-card">
+                          <div class="media-diagram-card-head">
+                            <span class="media-diagram-title" title="${esc(title)}">${esc(
+                        title
+                      )}</span>
+                            <div class="media-diagram-actions">
+                              <a
+                                class="btn btn-outline btn-xs"
+                                href="${esc(d.imageUrl)}?download=1"
+                                download
+                              >Tải</a>
+                              <button
+                                type="button"
+                                class="btn btn-danger btn-xs"
+                                data-delete-diagram="${esc(d.id)}"
+                              >Xóa</button>
+                            </div>
+                          </div>
+                          <div class="media-diagram-frame">
+                            <img
+                              class="media-diagram-img"
+                              src="${esc(d.imageUrl)}"
+                              alt="${esc(title)}"
+                              loading="lazy"
+                              data-preview-diagram-src="${esc(d.imageUrl)}"
+                              data-preview-diagram-alt="${esc(title)}"
+                            />
+                          </div>
+                          <div class="media-diagram-foot muted">
+                            <span>${esc(d.originalName)} • ${formatBytes(d.sizeBytes)}</span>
+                            <span>Bấm ảnh để phóng to</span>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              `
+              : '<p class="muted media-diagrams-empty">Chưa có ảnh sơ đồ đính kèm. Bấm "+ Thêm ảnh sơ đồ" nếu muốn minh họa cho phần trình bày.</p>'
+          }
+        </div>
+
         ${transcriptSectionHtml}
       </div>
     `;
@@ -437,7 +635,7 @@
                   <div class="media-job-sub">
                     <span>${formatBytes(j.sourceSizeBytes)}${
                 j.durationSec ? ` • ${formatSec(j.durationSec)}` : ''
-              }</span>
+              }${j.diagramCount > 0 ? ` • ${j.diagramCount} sơ đồ` : ''}</span>
                     <span>${j.hasTranscript ? 'Có text' : j.hasAudio ? 'Có audio' : `${j.progress}%`}</span>
                   </div>
                 </div>
@@ -498,6 +696,83 @@
                 }
               </label>
 
+              <div class="media-diagram-upload-section">
+                <div class="media-diagram-upload-head">
+                  <span class="media-diagram-upload-label">Ảnh sơ đồ minh họa (tùy chọn)</span>
+                  ${
+                    uiState.pendingDiagrams.length > 0
+                      ? `<span class="badge">${uiState.pendingDiagrams.length}/${MAX_DIAGRAMS_PER_JOB}</span>`
+                      : ''
+                  }
+                </div>
+                <label class="media-diagram-picker" id="mediaDiagramDropzone" for="mediaDiagramInput">
+                  <input
+                    type="file"
+                    id="mediaDiagramInput"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    hidden
+                    ${uiState.uploading ? 'disabled' : ''}
+                  />
+                  <svg class="media-diagram-pick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <div class="media-diagram-pick-text">
+                    <strong>Đính kèm ảnh sơ đồ minh họa</strong>
+                    <span class="muted">PNG, JPG, WEBP, GIF (tối đa ${MAX_DIAGRAMS_PER_JOB} ảnh)</span>
+                  </div>
+                </label>
+                ${
+                  uiState.pendingDiagrams.length > 0
+                    ? `
+                      <div class="media-pending-diagrams">
+                        ${uiState.pendingDiagrams
+                          .map(
+                            (item) => `
+                            <div class="media-pending-diagram-item">
+                              <img
+                                class="media-pending-thumb"
+                                src="${esc(item.previewUrl)}"
+                                alt="${esc(item.file.name)}"
+                                data-preview-diagram-src="${esc(item.previewUrl)}"
+                                data-preview-diagram-alt="${esc(item.caption || item.file.name)}"
+                              />
+                              <div class="media-pending-meta">
+                                <div class="media-pending-name-row">
+                                  <span class="media-pending-name" title="${esc(item.file.name)}">${esc(
+                              item.file.name
+                            )}</span>
+                                  <span class="muted">${formatBytes(item.file.size)}</span>
+                                </div>
+                                <input
+                                  type="text"
+                                  class="media-pending-caption"
+                                  data-pending-caption="${esc(item.id)}"
+                                  value="${esc(item.caption)}"
+                                  placeholder="Chú thích sơ đồ (tùy chọn)..."
+                                  maxlength="200"
+                                  ${uiState.uploading ? 'disabled' : ''}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                class="media-pending-remove"
+                                data-remove-pending-diagram="${esc(item.id)}"
+                                aria-label="Bỏ ảnh sơ đồ"
+                                ${uiState.uploading ? 'disabled' : ''}
+                              >×</button>
+                            </div>
+                          `
+                          )
+                          .join('')}
+                      </div>
+                    `
+                    : ''
+                }
+              </div>
+
               <div class="media-upload-options">
                 <div class="media-field">
                   <label for="mediaModeSelect">Chế độ xử lý</label>
@@ -531,7 +806,7 @@
                   ? `
                     <div class="media-progress-wrap" style="margin-top:10px;">
                       <div class="media-progress-head">
-                        <span>Đang tải tệp lên server...</span>
+                        <span>${esc(uiState.uploadStageText || 'Đang tải tệp lên server...')}</span>
                         <strong>${uiState.uploadPercent}%</strong>
                       </div>
                       <div class="media-progress-bar">
@@ -711,6 +986,63 @@
       };
     }
 
+    const diagramInput = document.getElementById('mediaDiagramInput');
+    if (diagramInput) {
+      diagramInput.onchange = () => {
+        if (diagramInput.files && diagramInput.files.length > 0) {
+          addPendingDiagramFiles(diagramInput.files, toast);
+          diagramInput.value = '';
+        }
+      };
+    }
+
+    const diagramDropzone = document.getElementById('mediaDiagramDropzone');
+    if (diagramDropzone) {
+      diagramDropzone.ondragover = (e) => {
+        e.preventDefault();
+        diagramDropzone.classList.add('is-dragover');
+      };
+      diagramDropzone.ondragleave = () => {
+        diagramDropzone.classList.remove('is-dragover');
+      };
+      diagramDropzone.ondrop = (e) => {
+        e.preventDefault();
+        diagramDropzone.classList.remove('is-dragover');
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length > 0) {
+          addPendingDiagramFiles(files, toast);
+        }
+      };
+    }
+
+    container.querySelectorAll('[data-pending-caption]').forEach((inp) => {
+      inp.oninput = () => {
+        const pid = inp.getAttribute('data-pending-caption');
+        const target = uiState.pendingDiagrams.find((x) => x.id === pid);
+        if (target) {
+          target.caption = inp.value;
+        }
+      };
+    });
+
+    container.querySelectorAll('[data-remove-pending-diagram]').forEach((btn) => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute('data-remove-pending-diagram');
+        const idx = uiState.pendingDiagrams.findIndex((x) => x.id === pid);
+        if (idx >= 0) {
+          const [removed] = uiState.pendingDiagrams.splice(idx, 1);
+          if (removed && removed.previewUrl) {
+            try {
+              URL.revokeObjectURL(removed.previewUrl);
+            } catch {
+              // Ignore revoke error
+            }
+          }
+          renderCurrent();
+        }
+      };
+    });
+
     const uploadForm = document.getElementById('mediaUploadForm');
     if (uploadForm) {
       uploadForm.onsubmit = (e) => {
@@ -727,6 +1059,7 @@
 
         uiState.uploading = true;
         uiState.uploadPercent = 0;
+        uiState.uploadStageText = 'Đang tải tệp lên server...';
         renderCurrent();
 
         const xhr = new XMLHttpRequest();
@@ -748,8 +1081,6 @@
         };
 
         xhr.onload = async () => {
-          uiState.uploading = false;
-          uiState.uploadPercent = 0;
           let parsed = {};
           try {
             parsed = JSON.parse(xhr.responseText || '{}');
@@ -760,11 +1091,63 @@
             uiState.selectedFile = null;
             uiState.selectedJobId = parsed.job.id;
             uiState.selectedJobDetail = parsed.job;
+
+            const queuedDiagrams = uiState.pendingDiagrams.slice();
+            let diagUploaded = 0;
+            let diagFailed = 0;
+
+            if (queuedDiagrams.length > 0) {
+              for (let i = 0; i < queuedDiagrams.length; i++) {
+                const item = queuedDiagrams[i];
+                uiState.uploadStageText = `Đang tải ảnh sơ đồ (${i + 1}/${queuedDiagrams.length})...`;
+                uiState.uploadPercent = Math.round(((i + 1) / queuedDiagrams.length) * 100);
+                const stageLabel = document.querySelector('#mediaUploadForm .media-progress-head span');
+                const barWrap = document.querySelector('#mediaUploadForm .media-progress-bar > div');
+                const pctLabel = document.querySelector('#mediaUploadForm .media-progress-head strong');
+                if (stageLabel) stageLabel.textContent = uiState.uploadStageText;
+                if (barWrap) barWrap.style.width = `${uiState.uploadPercent}%`;
+                if (pctLabel) pctLabel.textContent = `${uiState.uploadPercent}%`;
+                try {
+                  const diagRes = await uploadSingleDiagram(
+                    parsed.job.id,
+                    item.file,
+                    item.caption
+                  );
+                  if (diagRes && diagRes.job) {
+                    uiState.selectedJobDetail = diagRes.job;
+                  }
+                  diagUploaded += 1;
+                } catch {
+                  diagFailed += 1;
+                }
+              }
+              clearPendingDiagrams();
+            }
+
+            uiState.uploading = false;
+            uiState.uploadPercent = 0;
+            uiState.uploadStageText = '';
             await refreshJobsAndSelected();
             renderCurrent();
             ensurePolling();
-            toast('success', 'Đã tải tệp lên. Hệ thống đang xử lý...');
+
+            if (diagFailed > 0) {
+              toast(
+                'error',
+                `Đã tải media lên, nhưng ${diagFailed} ảnh sơ đồ bị lỗi (đã lưu ${diagUploaded} ảnh).`
+              );
+            } else if (diagUploaded > 0) {
+              toast(
+                'success',
+                `Đã tải tệp và ${diagUploaded} ảnh sơ đồ lên. Hệ thống đang xử lý...`
+              );
+            } else {
+              toast('success', 'Đã tải tệp lên. Hệ thống đang xử lý...');
+            }
           } else {
+            uiState.uploading = false;
+            uiState.uploadPercent = 0;
+            uiState.uploadStageText = '';
             renderCurrent();
             toast('error', parsed.error || `Tải tệp thất bại (HTTP ${xhr.status}).`);
           }
@@ -773,6 +1156,7 @@
         xhr.onerror = () => {
           uiState.uploading = false;
           uiState.uploadPercent = 0;
+          uiState.uploadStageText = '';
           renderCurrent();
           toast('error', 'Không thể kết nối để tải tệp lên server.');
         };
@@ -780,6 +1164,94 @@
         xhr.send(file);
       };
     }
+
+    const detailDiagInput = document.getElementById('mediaDetailDiagramInput');
+    if (detailDiagInput && uiState.selectedJobDetail) {
+      detailDiagInput.onchange = async () => {
+        const files = Array.from(detailDiagInput.files || []);
+        detailDiagInput.value = '';
+        if (files.length === 0 || uiState.uploadingDiagrams) return;
+
+        const jobId = uiState.selectedJobDetail.id;
+        uiState.uploadingDiagrams = true;
+        renderCurrent();
+
+        let uploaded = 0;
+        let lastErr = '';
+        for (const f of files) {
+          const ext = getFileExt(f.name);
+          if (!DIAGRAM_ALLOWED_EXT.has(ext)) {
+            lastErr = `Ảnh "${f.name}" chưa hỗ trợ định dạng.`;
+            continue;
+          }
+          if (!f.size || f.size > MAX_DIAGRAM_BYTES) {
+            lastErr = `Ảnh "${f.name}" vượt quá 15 MB hoặc rỗng.`;
+            continue;
+          }
+          try {
+            const res = await uploadSingleDiagram(jobId, f, '');
+            if (res && res.job) {
+              uiState.selectedJobDetail = res.job;
+            }
+            uploaded += 1;
+          } catch (err) {
+            lastErr = err.message;
+          }
+        }
+
+        uiState.uploadingDiagrams = false;
+        await refreshJobsAndSelected();
+        renderCurrent();
+
+        if (uploaded > 0 && lastErr) {
+          toast('info', `Đã thêm ${uploaded} ảnh sơ đồ. Lỗi: ${lastErr}`);
+        } else if (uploaded > 0) {
+          toast('success', `Đã thêm ${uploaded} ảnh sơ đồ minh họa.`);
+        } else if (lastErr) {
+          toast('error', lastErr);
+        }
+      };
+    }
+
+    container.querySelectorAll('[data-preview-diagram-src]').forEach((img) => {
+      img.onclick = () => {
+        const src = img.getAttribute('data-preview-diagram-src');
+        const alt = img.getAttribute('data-preview-diagram-alt') || 'Sơ đồ minh họa';
+        if (src && typeof cb.onPreviewImage === 'function') {
+          cb.onPreviewImage(src, alt);
+        }
+      };
+    });
+
+    container.querySelectorAll('[data-delete-diagram]').forEach((btn) => {
+      btn.onclick = async () => {
+        const diagId = btn.getAttribute('data-delete-diagram');
+        if (!diagId) return;
+        const confirmed = await window.QuizDialog.confirm({
+          tone: 'danger',
+          badge: 'Ảnh sơ đồ',
+          title: 'Xóa ảnh sơ đồ minh họa',
+          message: 'Bạn có chắc muốn xóa ảnh sơ đồ này khỏi tác vụ?',
+          confirmText: 'Xóa ảnh',
+          cancelText: 'Hủy',
+        });
+        if (!confirmed) return;
+        try {
+          const res = await apiJson('/api/media/jobs/diagrams/delete', {
+            method: 'POST',
+            body: JSON.stringify({ id: diagId }),
+          });
+          if (res && res.job) {
+            uiState.selectedJobDetail = res.job;
+          }
+          await refreshJobsAndSelected();
+          renderCurrent();
+          toast('success', 'Đã xóa ảnh sơ đồ.');
+        } catch (err) {
+          toast('error', err.message);
+        }
+      };
+    });
 
     container.querySelectorAll('[data-select-job]').forEach((item) => {
       item.onclick = async () => {
