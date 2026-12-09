@@ -3238,7 +3238,7 @@ test('Video to Audio & Gemini Speech-to-Text API: cấu hình key an toàn, uplo
   }
 });
 
-test('OS Audio Review: 43 câu tự luận Hệ điều hành, tiến độ đã thuộc/lượt nghe, static Range 206 MP3 & bảo mật route', async () => {
+test('OS Audio Review: 50 câu tự luận Hệ điều hành, tiến độ đã thuộc/lượt nghe, static Range 206 MP3 & bảo mật route', async () => {
   const ctx = await startTestContext();
   try {
     syncQuizDocDirectory(ctx.db, DEFAULT_QUIZ_DOC_DIR);
@@ -3264,7 +3264,7 @@ test('OS Audio Review: 43 câu tự luận Hệ điều hành, tiến độ đã
     );
     assert.equal(winLinuxRes.status, 404);
 
-    // 2. Lấy đủ 43 bài ôn tập môn Hệ điều hành (he-dieu-hanh) và xác nhận toàn bộ file MP3 tồn tại
+    // 2. Lấy đủ 50 bài ôn tập môn Hệ điều hành (he-dieu-hanh) và xác nhận toàn bộ file MP3 tồn tại
     const allSubjectsData = (await (
       await fetch(`${ctx.baseUrl}/api/subjects`, { headers: { Cookie: guestA } })
     ).json()) as { subjects: Array<{ slug: string; name: string }> };
@@ -3293,13 +3293,13 @@ test('OS Audio Review: 43 câu tự luận Hệ điều hành, tiến độ đã
       summary: { total: number; masteredCount: number; totalPlays: number };
     };
     assert.equal(ov.subjectSlug, 'he-dieu-hanh');
-    assert.equal(ov.categories.length, 2);
+    assert.equal(ov.categories.length, 3);
     assert.deepEqual(
       ov.categories.map((c) => c.id),
-      ['part1', 'part2']
+      ['part1', 'part2', 'part3']
     );
-    assert.equal(ov.items.length, 43);
-    assert.equal(ov.summary.total, 43);
+    assert.equal(ov.items.length, 50);
+    assert.equal(ov.summary.total, 50);
     assert.equal(ov.summary.masteredCount, 0);
 
     for (const item of ov.items) {

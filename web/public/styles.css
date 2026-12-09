@@ -6086,9 +6086,9 @@ th {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 600;
-  padding: 3px 7px;
+  padding: 3px 6px;
   border-radius: 999px;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease;
@@ -6106,8 +6106,121 @@ th {
 .ar-utility-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   margin-left: auto;
+}
+
+.ar-sleep-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ar-sleep-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.ar-sleep-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.ar-sleep-btn:hover {
+  color: var(--text);
+  background: var(--bg-soft, rgba(148, 163, 184, 0.14));
+}
+
+.ar-sleep-btn.is-active {
+  width: auto;
+  padding: 0 8px;
+  background: var(--primary-soft, rgba(59, 130, 246, 0.12));
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.ar-sleep-label[hidden] {
+  display: none;
+}
+
+.ar-sleep-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  min-width: 165px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-input, #ffffff);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-theme="dark"] .ar-sleep-menu {
+  background: #0f172a;
+  border-color: var(--border-strong);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.ar-sleep-menu[hidden] {
+  display: none;
+}
+
+.ar-sleep-menu-title {
+  padding: 4px 8px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.ar-sleep-opt {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.ar-sleep-opt:hover {
+  background: var(--bg-soft, rgba(148, 163, 184, 0.14));
+}
+
+.ar-sleep-opt.is-active {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.ar-sleep-opt.ar-sleep-off {
+  color: var(--danger, #ef4444);
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+  padding-top: 7px;
 }
 
 .ar-autoplay-btn {
@@ -6178,7 +6291,7 @@ th {
 }
 
 .ar-vol-range {
-  width: 62px;
+  width: 50px;
   height: 4px;
   appearance: none;
   -webkit-appearance: none;

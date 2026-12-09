@@ -393,4 +393,86 @@ export const OS_AUDIO_TRANSCRIPTS_BY_ID: Record<string, string> = {
     '1. Bảng bit (vector bit): Mảng 1 chiều, mỗi ô 1 bit ứng với một khối trên đĩa (0 = trống, 1 = đã dùng). Dễ tìm một hoặc nhóm khối liên tiếp; với đĩa lớn, nạp toàn bộ vector bit vào RAM tốn nhiều bộ nhớ.\n' +
     '2. Danh sách kết nối: Các khối trống liên kết thành danh sách (mỗi khối chứa con trỏ tới khối trống kế tiếp); địa chỉ khối trống đầu giữ ở vị trí đặc biệt và nạp vào RAM khi làm việc; dễ cấp phát nhanh các khối đầu danh sách.\n' +
     '3. Danh sách vùng trống: Vì các khối liền nhau thường cấp/giải phóng cùng lúc, lưu vị trí khối trống đầu tiên của vùng liên tiếp và số lượng khối trống liền sau vào danh sách riêng.',
+
+  'cau-3-1':
+    '• Khái niệm hệ điều hành: Hệ điều hành là phần mềm đóng vai trò trung gian giữa người sử dụng và phần cứng máy tính nhằm tạo ra môi trường giúp thực hiện các chương trình một cách thuận tiện, quản lý và đảm bảo cho việc sử dụng phần cứng của máy tính được hiệu quả.\n' +
+    '• Chức năng 1 — Quản lý tài nguyên:\n' +
+    '- Đảm bảo cho tài nguyên hệ thống (bộ xử lý, bộ nhớ chính, bộ nhớ ngoài/đĩa, thiết bị vào ra) được sử dụng một cách có ích và hiệu quả.\n' +
+    '- Phân phối tài nguyên cho các ứng dụng hiệu quả: thu nhận và đáp ứng yêu cầu bằng cách cấp tài nguyên tương ứng.\n' +
+    '- Lưu trữ tình trạng tài nguyên, đảm bảo không xâm phạm tài nguyên đã cấp cho chương trình khác.\n' +
+    '• Chức năng 2 — Quản lý việc thực hiện các chương trình:\n' +
+    '- Giúp cho việc chạy chương trình dễ hơn bằng cách tạo ra các máy ảo (máy logic với các tài nguyên ảo).\n' +
+    '- Tài nguyên ảo mô phỏng tài nguyên thực, được thực hiện bằng phần mềm, cung cấp các dịch vụ cơ bản như tài nguyên thực nhưng dễ sử dụng hơn; số lượng tài nguyên ảo có thể lớn hơn số lượng tài nguyên thực.',
+
+  'cau-3-2':
+    '• Khái niệm dịch vụ của HĐH: Là các chức năng và tiện ích mà hệ điều hành cung cấp cho người dùng và các chương trình ứng dụng, giúp đơn giản hóa việc sử dụng và quản lý máy tính. Chương trình ứng dụng truy cập các dịch vụ này thông qua giao diện lập trình.\n' +
+    '• 8 dịch vụ mà hệ điều hành cung cấp:\n' +
+    '1. Tải và chạy chương trình (tải từ đĩa vào bộ nhớ, trao quyền thực hiện lệnh, giải phóng bộ nhớ/tài nguyên khi xong; HĐH tự tải mình vào bộ nhớ).\n' +
+    '2. Giao diện với người dùng (dòng lệnh CLI, giao diện đồ họa GUI).\n' +
+    '3. Thực hiện các thao tác vào ra dữ liệu.\n' +
+    '4. Làm việc với hệ thống file.\n' +
+    '5. Phát hiện và xử lý lỗi kịp thời trong phần cứng, phần mềm để hệ thống hoạt động ổn định, an toàn.\n' +
+    '6. Truyền thông (cho phép thiết lập và truyền thông tin).\n' +
+    '7. Cấp phát tài nguyên.\n' +
+    '8. Dịch vụ an ninh và bảo mật.\n' +
+    '• Quá trình tải và chạy HĐH khi mới khởi động (Boot):\n' +
+    '1. Lưu trữ chương trình tải (boot loader) ở một vị trí xác định trong bộ nhớ ngoài.\n' +
+    '2. BIOS kích hoạt chương trình tải: khi máy tính khởi động, BIOS đọc và thực thi chương trình tải từ vị trí đã biết.\n' +
+    '3. Chương trình tải nạp các thành phần cần thiết của hệ điều hành vào bộ nhớ trong.\n' +
+    '4. Chuyển quyền điều khiển hệ thống cho hệ điều hành.',
+
+  'cau-3-4':
+    '• Dòng (Thread): Mỗi đơn vị thực hiện lệnh của một tiến trình — tức một chuỗi lệnh được cấp phát CPU để thực hiện độc lập — gọi là một dòng thực hiện.\n' +
+    '• Mô hình đa dòng: Cho phép một tiến trình có nhiều dòng thực thi đồng thời (nhiều chuỗi lệnh cùng thực hiện nhiều nhiệm vụ một lúc).\n' +
+    '• Vấn đề sở hữu tài nguyên của tiến trình và dòng:\n' +
+    '- Tiến trình là đơn vị sở hữu tài nguyên cơ bản của HĐH (được cấp không gian địa chỉ riêng và các tài nguyên khác).\n' +
+    '- Tài nguyên dùng chung giữa các dòng trong cùng tiến trình: không gian địa chỉ (chứa chương trình và dữ liệu) và các tài nguyên khác (file đang mở, thiết bị hoặc cổng vào/ra).\n' +
+    '- Thành phần riêng của mỗi dòng: con trỏ lệnh, nội dung thanh ghi (lưu trong khối quản lý dòng) và ngăn xếp (stack) riêng.\n' +
+    '• 5 ưu điểm của mô hình đa dòng: (1) Tăng hiệu năng và tiết kiệm thời gian; (2) Dễ dàng chia sẻ tài nguyên và thông tin; (3) Tăng tính đáp ứng; (4) Tận dụng kiến trúc nhiều CPU; (5) Thuận lợi cho việc tổ chức chương trình.',
+
+  'cau-3-5':
+    '1. Tiến trình độc lập có cạnh tranh tài nguyên:\n' +
+    '- Đảm bảo loại trừ tương hỗ: Khi khả năng chia sẻ của tài nguyên có hạn (tài nguyên nguy hiểm), tại mỗi thời điểm chỉ có một tiến trình nằm trong đoạn nguy hiểm.\n' +
+    '- Không để xảy ra bế tắc (hai hoặc nhiều tiến trình không thể thực hiện tiếp do chờ đợi lẫn nhau).\n' +
+    '- Không để đói tài nguyên (chờ đợi quá lâu mà không đến lượt sử dụng).\n' +
+    '2. Tiến trình hợp tác nhờ chia sẻ tài nguyên:\n' +
+    '- Trao đổi thông tin qua vùng nhớ dùng chung.\n' +
+    '- Vẫn đòi hỏi loại trừ tương hỗ, có thể gặp bế tắc và đói, đồng thời yêu cầu đảm bảo tính nhất quán dữ liệu.\n' +
+    '- Điều kiện chạy đua (Race condition): Khi nhiều dòng/tiến trình cùng đọc ghi dữ liệu dùng chung và kết quả phụ thuộc vào thứ tự thực hiện → cần đặt thao tác truy cập/cập nhật vào đoạn nguy hiểm.\n' +
+    '3. Tiến trình hợp tác nhờ trao đổi thông điệp:\n' +
+    '- Trao đổi thông tin trực tiếp bằng cách gửi/nhận thông điệp.\n' +
+    '- Không yêu cầu loại trừ tương hỗ, nhưng vẫn có thể xuất hiện bế tắc và đói.',
+
+  'cau-3-6':
+    '• Bài toán: Giải thuật Peterson giải quyết đồng bộ cho 2 tiến trình P0, P1 dùng chung 1 tài nguyên và 1 đoạn nguy hiểm, lặp vô hạn xen kẽ giữa đoạn nguy hiểm và phần còn lại.\n' +
+    '• Hai biến dùng chung: int turn (xác định lượt tiến trình vào đoạn nguy hiểm) và bool flag[2] (flag[i] = true khi tiến trình i yêu cầu vào đoạn nguy hiểm).\n' +
+    '• Cấu trúc giải thuật:\n' +
+    '- Với Pi (j = 1 - i): flag[i] = true; turn = j; while (flag[j] && turn == j); /* Đoạn nguy hiểm */ flag[i] = false;\n' +
+    '- Khởi tạo trong main(): flag[0] = flag[1] = false; turn = 0; chạy đồng thời P0, P1.\n' +
+    '• Ưu điểm: Thỏa mãn các yêu cầu của bài toán đoạn nguy hiểm (loại trừ tương hỗ, tiến triển, chờ đợi có giới hạn: P0 chỉ bị P1 chặn khi flag[1] == true và turn == 1; khi P1 ra khỏi đoạn nguy hiểm sẽ đặt flag[1] = false để P0 vào ngay).\n' +
+    '• Nhược điểm: Sử dụng trong thực tế phức tạp; đòi hỏi tiến trình chờ vào đoạn nguy hiểm phải nằm trong trạng thái chờ đợi tích cực (busy waiting) — vẫn tiêu tốn CPU để kiểm tra điều kiện → gây lãng phí CPU.',
+
+  'cau-3-7':
+    '• Phương pháp phát hiện bế tắc bằng đồ thị:\n' +
+    '- Xây dựng đồ thị cấp phát tài nguyên (nút tròn = tiến trình, nút vuông = tài nguyên; cung Tài nguyên → Tiến trình biểu thị đang cấp phát; cung Tiến trình → Tài nguyên biểu thị đang yêu cầu).\n' +
+    '- Xây dựng đồ thị chờ đợi bằng cách bỏ các nút tài nguyên và gộp các cung đi qua nút đó → phát hiện chu trình trên đồ thị có hướng (chờ đợi vòng tròn là điều kiện đủ để sinh bế tắc).\n' +
+    '• 4 hướng xử lý khi phát hiện bế tắc:\n' +
+    '1. Kết thúc tất cả các tiến trình đang bị bế tắc.\n' +
+    '2. Kết thúc lần lượt từng tiến trình bị bế tắc (chạy lại thuật toán phát hiện sau mỗi lần kết thúc) cho tới khi hết bế tắc.\n' +
+    '3. Khôi phục tiến trình về điểm kiểm tra (checkpoint) trước khi bị bế tắc và cho chạy lại (có thể lại rơi vào bế tắc).\n' +
+    '4. Lần lượt thu hồi các loại tài nguyên từ các tiến trình bế tắc cho tới khi hết bế tắc.\n' +
+    '• So sánh với phương pháp ngăn ngừa bế tắc:\n' +
+    '- Cấp phát: Phát hiện bằng đồ thị không ràng buộc thứ tự yêu cầu tài nguyên; Ngăn ngừa phải tuân quy tắc nghiêm ngặt.\n' +
+    '- Hiệu suất: Phát hiện cao hơn; Ngăn ngừa thấp hơn.\n' +
+    '- Xử lý & phục hồi: Phát hiện xử lý và phục hồi linh hoạt, dễ triển khai trong hệ thống phức tạp, chỉ kiểm tra khi cần; Ngăn ngừa phải lường trước mọi tình huống và không có cơ chế phục hồi.',
+
+  'cau-3-8':
+    '• Kỹ thuật tải trong quá trình thực hiện (Dynamic Loading):\n' +
+    '- Nguyên lý: Hàm chưa được gọi thì chưa tải vào bộ nhớ. Chương trình chính được nạp và chạy; khi có lời gọi hàm, chương trình kiểm tra hàm đã có trong bộ nhớ chưa — nếu chưa sẽ tiến hành tải, ánh xạ địa chỉ hàm vào không gian chung và cập nhật bảng địa chỉ.\n' +
+    '- Thực hiện: Do lập trình viên đảm nhiệm; hệ điều hành cung cấp các hàm thư viện hỗ trợ tải động.\n' +
+    '- Ưu điểm: Tiết kiệm bộ nhớ, giảm thời gian khởi động chương trình.\n' +
+    '• Kỹ thuật liên kết động (Dynamic Linking) và thư viện dùng chung (Shared Libraries):\n' +
+    '- Liên kết động: Ở giai đoạn liên kết không ghép mã hàm thư viện vào chương trình mà chỉ chèn một đoạn mã nhỏ (stub) chứa thông tin mô-đun thư viện. Khi được gọi lần đầu, stub kiểm tra mô-đun trong bộ nhớ; nếu chưa có thì nạp mô-đun và thay địa chỉ thật vào vị trí chèn để các lần sau dùng trực tiếp.\n' +
+    '- Thư viện dùng chung: Khi nhiều tiến trình cùng dùng một mô-đun thư viện, tất cả chia sẻ chung một bản mã duy nhất của thư viện trong bộ nhớ.\n' +
+    '- Ưu điểm: Tiết kiệm bộ nhớ, dễ cập nhật và bảo trì, tiết kiệm không gian đĩa.',
 };

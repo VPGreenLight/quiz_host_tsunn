@@ -174,11 +174,10 @@ Nguyên nhân nào là cơ bản nhất quyết định sự bùng nổ phong tr
 
 - A. Địa chủ phong kiến tay sai tăng cường bóc lột nhân dân Việt Nam
 - B. Thực dân Pháp tiến hành khủng bố trắng sau khởi nghĩa Yên Bái
-- C. Đảng Cộng sản Việt Nam ra đời kịp thời lãnh đạo phong trào đấu tranh
-- **D. Ảnh hưởng cuộc khủng hoảng kinh tế 1929–1933 làm đời sống nhân dân cơ cực**
+- **C. Đảng Cộng sản Việt Nam ra đời kịp thời lãnh đạo phong trào đấu tranh**
+- D. Ảnh hưởng cuộc khủng hoảng kinh tế 1929–1933 làm đời sống nhân dân cơ cực
 
-> **Đáp án đúng:** **D.** Ảnh hưởng cuộc khủng hoảng kinh tế 1929–1933 làm đời sống nhân dân cơ cực
-> *Căn cứ:* Khủng hoảng kinh tế thế giới (1929–1933) giáng đòn nặng nề vào kinh tế thuộc địa, đẩy đời sống công nhân, nông dân và các tầng lớp lao động vào cảnh cùng cực, làm mâu thuẫn xã hội thêm gay gắt và là nguyên nhân cơ bản bùng nổ phong trào 1930–1931 dưới sự lãnh đạo của Đảng.
+> **Đáp án đúng:** **C.** Đảng Cộng sản Việt Nam ra đời kịp thời lãnh đạo phong trào đấu tranh
 
 ### Câu 15
 

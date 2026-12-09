@@ -38,6 +38,11 @@ const CATEGORIES: AudioReviewCategory[] = [
     label: 'Loại 2 điểm',
     description: '22 câu phân tích sâu theo vở ôn tập (Câu 2.1 – 2.22)',
   },
+  {
+    id: 'part3',
+    label: 'Loại 3 điểm',
+    description: '7 câu tự luận tổng hợp theo vở ôn tập (Câu 3.1 – 3.2, 3.4 – 3.8)',
+  },
 ];
 
 const OS_AUDIO_ITEMS: AudioReviewSeed[] = [
@@ -419,6 +424,71 @@ const OS_AUDIO_ITEMS: AudioReviewSeed[] = [
     fileName: 'cau-2-22.mp3',
     durationSec: 60.3,
   },
+
+  // Phần 3: Câu 3.1 -> 3.8 (Loại 3 điểm, theo vở ôn tập)
+  {
+    id: 'cau-3-1',
+    code: 'Câu 3.1',
+    categoryId: 'part3',
+    prompt:
+      'Trình bày khái niệm hệ điều hành? Phân tích rõ 2 chức năng của hệ điều hành?',
+    fileName: 'cau-3-1.mp3',
+    durationSec: 69.9,
+  },
+  {
+    id: 'cau-3-2',
+    code: 'Câu 3.2',
+    categoryId: 'part3',
+    prompt:
+      'Dịch vụ của hệ điều hành là gì? Trình bày những dịch vụ mà hệ điều hành cung cấp? Làm rõ về quá trình tải và chạy hệ điều hành khi mới khởi động?',
+    fileName: 'cau-3-2.mp3',
+    durationSec: 113,
+  },
+  {
+    id: 'cau-3-4',
+    code: 'Câu 3.4',
+    categoryId: 'part3',
+    prompt:
+      'Trình bày khái niệm dòng (thread) và mô hình đa dòng? Vấn đề sở hữu tài nguyên của tiến trình và dòng? Phân tích ưu điểm của mô hình đa dòng?',
+    fileName: 'cau-3-4.mp3',
+    durationSec: 78.5,
+  },
+  {
+    id: 'cau-3-5',
+    code: 'Câu 3.5',
+    categoryId: 'part3',
+    prompt:
+      'Phân tích các vấn đề cần quan tâm trong sử dụng và quản lý tiến trình đồng thời đối với 3 dạng tiến trình: tiến trình độc lập có cạnh tranh tài nguyên, tiến trình hợp tác nhờ chia sẻ tài nguyên và tiến trình hợp tác nhờ trao đổi thông điệp?',
+    fileName: 'cau-3-5.mp3',
+    durationSec: 88.5,
+  },
+  {
+    id: 'cau-3-6',
+    code: 'Câu 3.6',
+    categoryId: 'part3',
+    prompt:
+      'Trình bày giải thuật Peterson cho đoạn nguy hiểm? Phân tích ưu, nhược điểm?',
+    fileName: 'cau-3-6.mp3',
+    durationSec: 138.7,
+  },
+  {
+    id: 'cau-3-7',
+    code: 'Câu 3.7',
+    categoryId: 'part3',
+    prompt:
+      'Trình bày phương pháp phát hiện và xử lý bế tắc bằng cách sử dụng đồ thị? Phân tích ưu điểm so với phương pháp ngăn ngừa bế tắc?',
+    fileName: 'cau-3-7.mp3',
+    durationSec: 130.3,
+  },
+  {
+    id: 'cau-3-8',
+    code: 'Câu 3.8',
+    categoryId: 'part3',
+    prompt:
+      'Trình bày kỹ thuật tải trong quá trình thực hiện? Trình bày kỹ thuật liên kết động và thư viện dùng chung? Phân tích rõ ưu điểm mà từng phương pháp đem lại?',
+    fileName: 'cau-3-8.mp3',
+    durationSec: 84.1,
+  },
 ];
 
 const SEED_MAP = new Map(OS_AUDIO_ITEMS.map((item) => [item.id, item]));
@@ -517,7 +587,7 @@ export function getAudioReviewOverview(
     subjectName: subject.name,
     title: 'Nghe ôn Tự luận — Hệ điều hành',
     subtitle:
-      '43 bài ôn tập gồm 21 câu Loại 1 điểm (1.1 – 1.21) và 22 câu Loại 2 điểm (2.1 – 2.22), kèm sơ đồ minh họa và văn bản gợi ý trả lời.',
+      '50 bài ôn tập gồm 21 câu Loại 1 điểm (1.1 – 1.21), 22 câu Loại 2 điểm (2.1 – 2.22) và 7 câu Loại 3 điểm (3.1 – 3.2, 3.4 – 3.8), kèm sơ đồ minh họa và văn bản gợi ý trả lời.',
     categories: CATEGORIES,
     items,
     summary,

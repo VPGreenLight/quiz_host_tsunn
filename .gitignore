@@ -6,3 +6,4 @@ data/media/
 web/public/quiz-assets/he-dieu-hanh-audio/
 .env
 *.log
+.ua/

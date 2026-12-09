@@ -481,7 +481,7 @@ export interface MediaJobDetail extends MediaJobSummary {
   diagrams: MediaJobDiagram[];
 }
 
-export type AudioReviewCategoryId = 'part1' | 'part2';
+export type AudioReviewCategoryId = 'part1' | 'part2' | 'part3';
 
 export interface AudioReviewCategory {
   id: AudioReviewCategoryId;

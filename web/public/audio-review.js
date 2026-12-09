@@ -16,6 +16,7 @@
     volLow: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/></svg>',
     volMute: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/><path d="M12 2v3"/></svg>',
   };
 
   function loadSavedVolume() {
@@ -46,7 +47,7 @@
     container: null,
     overview: null,
     callbacks: null,
-    activeCategory: 'all', // 'all' | 'part1' | 'part2'
+    activeCategory: 'all', // 'all' | 'part1' | 'part2' | 'part3'
     onlyUnmastered: false,
     searchQuery: '',
     currentId: null,
@@ -59,7 +60,127 @@
     shouldAutoPlayNext: false,
     lastRecordedPlayKey: '',
     openStudyPanel: 'none', // 'none' | 'diagrams' | 'transcript'
+    sleepMode: 'off', // 'off' | 'countdown' | 'end_of_track'
+    sleepEndsAt: null,
+    sleepIntervalId: null,
+    sleepMenuOpen: false,
   };
+
+  function getSleepTimerLabel() {
+    if (uiState.sleepMode === 'end_of_track') return 'Hết bài';
+    if (uiState.sleepMode === 'countdown' && uiState.sleepEndsAt) {
+      const remSec = Math.max(0, Math.ceil((uiState.sleepEndsAt - Date.now()) / 1000));
+      return formatDuration(remSec);
+    }
+    return '';
+  }
+
+  function clearSleepTimerInterval() {
+    if (uiState.sleepIntervalId) {
+      clearInterval(uiState.sleepIntervalId);
+      uiState.sleepIntervalId = null;
+    }
+  }
+
+  function syncSleepTimerUi() {
+    const btn = document.getElementById('arSleepTimerBtn');
+    const lbl = document.getElementById('arSleepTimerLabel');
+    const menu = document.getElementById('arSleepMenu');
+    const isActive = uiState.sleepMode !== 'off';
+    if (btn) {
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-expanded', uiState.sleepMenuOpen ? 'true' : 'false');
+      btn.title = isActive
+        ? `Hẹn giờ tắt: ${getSleepTimerLabel()}`
+        : 'Hẹn giờ tắt audio (Sleep Timer)';
+    }
+    if (lbl) {
+      const txt = getSleepTimerLabel();
+      lbl.textContent = txt;
+      lbl.hidden = !txt;
+    }
+    if (menu) {
+      menu.hidden = !uiState.sleepMenuOpen;
+    }
+  }
+
+  function syncAudioLoopFlag() {
+    const audioEl = document.getElementById('arAudioPlayer');
+    if (audioEl) {
+      audioEl.loop = Boolean(uiState.loopOne && uiState.sleepMode !== 'end_of_track');
+    }
+  }
+
+  function stopSleepTimer() {
+    clearSleepTimerInterval();
+    uiState.sleepMode = 'off';
+    uiState.sleepEndsAt = null;
+    uiState.sleepMenuOpen = false;
+    syncAudioLoopFlag();
+    syncSleepTimerUi();
+  }
+
+  function triggerSleepPause() {
+    stopSleepTimer();
+    uiState.shouldAutoPlayNext = false;
+    const audioEl = document.getElementById('arAudioPlayer');
+    if (audioEl && !audioEl.paused) {
+      try {
+        audioEl.pause();
+      } catch {
+        // Ignore
+      }
+    }
+    if (window.QuizDialog && typeof window.QuizDialog.toast === 'function') {
+      window.QuizDialog.toast('Đã hết giờ hẹn — tạm dừng phát audio.', { type: 'info' });
+    }
+  }
+
+  function startSleepCountdown(minutes) {
+    clearSleepTimerInterval();
+    uiState.sleepMode = 'countdown';
+    uiState.sleepEndsAt = Date.now() + minutes * 60 * 1000;
+    uiState.sleepMenuOpen = false;
+    syncAudioLoopFlag();
+    syncSleepTimerUi();
+    uiState.sleepIntervalId = setInterval(() => {
+      if (uiState.sleepMode !== 'countdown' || !uiState.sleepEndsAt) {
+        clearSleepTimerInterval();
+        return;
+      }
+      if (Date.now() >= uiState.sleepEndsAt) {
+        triggerSleepPause();
+        return;
+      }
+      syncSleepTimerUi();
+    }, 1000);
+  }
+
+  let sleepOutsideClickHandler = null;
+
+  function bindSleepOutsideClose() {
+    if (sleepOutsideClickHandler) {
+      document.removeEventListener('click', sleepOutsideClickHandler);
+    }
+    sleepOutsideClickHandler = (e) => {
+      if (!uiState.sleepMenuOpen) return;
+      const wrap = document.getElementById('arSleepWrap');
+      if (wrap && !wrap.contains(e.target)) {
+        uiState.sleepMenuOpen = false;
+        syncSleepTimerUi();
+      }
+    };
+    document.addEventListener('click', sleepOutsideClickHandler);
+  }
+
+  function startSleepEndOfTrack() {
+    clearSleepTimerInterval();
+    uiState.sleepMode = 'end_of_track';
+    uiState.sleepEndsAt = null;
+    uiState.sleepMenuOpen = false;
+    syncAudioLoopFlag();
+    syncSleepTimerUi();
+  }
 
   function loadSavedSpeed() {
     try {
@@ -410,6 +531,30 @@
           </div>
 
           <div class="ar-utility-right">
+            <div class="ar-sleep-wrap" id="arSleepWrap">
+              <button
+                type="button"
+                class="ar-icon-btn ar-sleep-btn${uiState.sleepMode !== 'off' ? ' is-active' : ''}"
+                id="arSleepTimerBtn"
+                aria-haspopup="true"
+                aria-expanded="${uiState.sleepMenuOpen ? 'true' : 'false'}"
+                aria-label="Hẹn giờ tắt audio"
+                title="${uiState.sleepMode !== 'off' ? `Hẹn giờ tắt: ${getSleepTimerLabel()}` : 'Hẹn giờ tắt audio (Sleep Timer)'}"
+              >
+                ${ICONS.timer}
+                <span class="ar-sleep-label" id="arSleepTimerLabel"${uiState.sleepMode === 'off' ? ' hidden' : ''}>${getSleepTimerLabel()}</span>
+              </button>
+              <div class="ar-sleep-menu" id="arSleepMenu"${uiState.sleepMenuOpen ? '' : ' hidden'}>
+                <div class="ar-sleep-menu-title">Hẹn giờ tắt audio</div>
+                <button type="button" class="ar-sleep-opt" data-ar-sleep="15">15 phút</button>
+                <button type="button" class="ar-sleep-opt" data-ar-sleep="30">30 phút</button>
+                <button type="button" class="ar-sleep-opt" data-ar-sleep="45">45 phút</button>
+                <button type="button" class="ar-sleep-opt" data-ar-sleep="60">60 phút</button>
+                <button type="button" class="ar-sleep-opt${uiState.sleepMode === 'end_of_track' ? ' is-active' : ''}" data-ar-sleep="end_of_track">Hết bài hiện tại</button>
+                ${uiState.sleepMode !== 'off' ? '<button type="button" class="ar-sleep-opt ar-sleep-off" data-ar-sleep="off">Tắt hẹn giờ</button>' : ''}
+              </div>
+            </div>
+
             <button
               type="button"
               class="ar-autoplay-btn${uiState.autoNext ? ' is-active' : ''}"
@@ -704,7 +849,7 @@
 
     if (audioEl) {
       audioEl.playbackRate = uiState.speed;
-      audioEl.loop = uiState.loopOne;
+      audioEl.loop = Boolean(uiState.loopOne && uiState.sleepMode !== 'end_of_track');
       audioEl.volume = uiState.volume;
       audioEl.muted = uiState.muted;
 
@@ -750,6 +895,13 @@
       audioEl.onended = () => {
         syncPlayButton();
         syncTimeline();
+        if (uiState.sleepMode === 'end_of_track') {
+          stopSleepTimer();
+          if (window.QuizDialog && typeof window.QuizDialog.toast === 'function') {
+            window.QuizDialog.toast('Đã hết bài hiện tại — tạm dừng phát audio.', { type: 'info' });
+          }
+          return;
+        }
         if (uiState.loopOne) {
           uiState.lastRecordedPlayKey = '';
           audioEl.currentTime = 0;
@@ -902,7 +1054,7 @@
     if (loopBtn) {
       loopBtn.onclick = () => {
         uiState.loopOne = !uiState.loopOne;
-        if (audioEl) audioEl.loop = uiState.loopOne;
+        syncAudioLoopFlag();
         loopBtn.classList.toggle('is-active', uiState.loopOne);
         loopBtn.setAttribute('aria-pressed', uiState.loopOne ? 'true' : 'false');
         loopBtn.title = `Lặp 1 câu (${uiState.loopOne ? 'Bật' : 'Tắt'})`;
@@ -924,6 +1076,55 @@
       masterBtn.onclick = () => handleToggleMastered(item.id);
     }
 
+    const sleepBtn = document.getElementById('arSleepTimerBtn');
+    if (sleepBtn) {
+      sleepBtn.onclick = (e) => {
+        e.stopPropagation();
+        uiState.sleepMenuOpen = !uiState.sleepMenuOpen;
+        syncSleepTimerUi();
+      };
+    }
+
+    document.querySelectorAll('[data-ar-sleep]').forEach((optBtn) => {
+      optBtn.onclick = (e) => {
+        e.stopPropagation();
+        const mode = optBtn.getAttribute('data-ar-sleep');
+        if (mode === 'off') {
+          stopSleepTimer();
+        } else if (mode === 'end_of_track') {
+          startSleepEndOfTrack();
+        } else {
+          const mins = Number(mode);
+          if (Number.isFinite(mins) && mins > 0) {
+            startSleepCountdown(mins);
+          }
+        }
+        const menu = document.getElementById('arSleepMenu');
+        if (menu) {
+          const offBtn = menu.querySelector('[data-ar-sleep="off"]');
+          if (uiState.sleepMode !== 'off' && !offBtn) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ar-sleep-opt ar-sleep-off';
+            b.setAttribute('data-ar-sleep', 'off');
+            b.textContent = 'Tắt hẹn giờ';
+            b.onclick = (ev) => {
+              ev.stopPropagation();
+              stopSleepTimer();
+            };
+            menu.appendChild(b);
+          } else if (uiState.sleepMode === 'off' && offBtn) {
+            offBtn.remove();
+          }
+          const eotBtn = menu.querySelector('[data-ar-sleep="end_of_track"]');
+          if (eotBtn) {
+            eotBtn.classList.toggle('is-active', uiState.sleepMode === 'end_of_track');
+          }
+        }
+      };
+    });
+
+    bindSleepOutsideClose();
     bindStudyEvents();
   }
 
@@ -938,7 +1139,8 @@
         const slot = document.getElementById('arStudySlot');
         if (slot && item) {
           slot.outerHTML = renderStudySectionHtml(item);
-          bindStudyEvents();
+          bindSleepOutsideClose();
+    bindStudyEvents();
         }
       };
     });
@@ -1073,6 +1275,14 @@
   }
 
   function destroy() {
+    clearSleepTimerInterval();
+    if (sleepOutsideClickHandler) {
+      document.removeEventListener('click', sleepOutsideClickHandler);
+      sleepOutsideClickHandler = null;
+    }
+    uiState.sleepMode = 'off';
+    uiState.sleepEndsAt = null;
+    uiState.sleepMenuOpen = false;
     const audioEl = document.getElementById('arAudioPlayer');
     if (audioEl) {
       try {

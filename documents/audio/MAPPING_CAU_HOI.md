@@ -1,7 +1,7 @@
 # Danh sách Mapping Câu hỏi Thi tự luận Hệ điều hành — Audio (.mp3)
 
 - **Nguồn câu hỏi:** Mục lục & vở ôn tập thi tự luận học phần **Hệ điều hành** ([trang 1.jpg](./trang%201.jpg), [trang 2.jpg](./trang%202.jpg)).
-- **Thư mục Audio sử dụng trên hệ thống:** [he-dieu-hanh-audio/](../../web/public/quiz-assets/he-dieu-hanh-audio/) — gồm đủ **43** file `.mp3` tương ứng **1–1** với **21 câu Loại 1 điểm** (`Câu 1.1` → `Câu 1.21`) và **22 câu Loại 2 điểm** (`Câu 2.1` → `Câu 2.22`). Các file tổng hợp dài đã được gỡ bỏ.
+- **Thư mục Audio sử dụng trên hệ thống:** [he-dieu-hanh-audio/](../../web/public/quiz-assets/he-dieu-hanh-audio/) — gồm đủ **50** file `.mp3` tương ứng **1–1** với **21 câu Loại 1 điểm** (`Câu 1.1` → `Câu 1.21`), **22 câu Loại 2 điểm** (`Câu 2.1` → `Câu 2.22`) và **7 câu Loại 3 điểm** (`Câu 3.1` → `Câu 3.2`, `Câu 3.4` → `Câu 3.8`). Các file tổng hợp dài đã được gỡ bỏ.
 
 ---
 
@@ -59,3 +59,17 @@
 | **Câu 2.20** | Trình bày về cấu trúc hệ thống thư mục 1 mức và 2 mức. | [cau-2-20.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-2-20.mp3) | 00:34 |
 | **Câu 2.21** | Trình bày về phương pháp cấp không gian file bằng các khối liên tiếp, cho ví dụ ưu nhược điểm. | [cau-2-21.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-2-21.mp3) | 00:47 |
 | **Câu 2.22** | Trình bày về các phương pháp quản lý không gian trống trên đĩa. | [cau-2-22.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-2-22.mp3) | 01:00 |
+
+---
+
+## Phần 3 — Câu hỏi loại 3 điểm (`Câu 3.1` → `Câu 3.2`, `Câu 3.4` → `Câu 3.8`)
+
+| Câu | Yêu cầu của câu hỏi | File Audio (.mp3) | Thời lượng |
+| :--- | :--- | :--- | :---: |
+| **Câu 3.1** | Trình bày khái niệm hệ điều hành? Phân tích rõ 2 chức năng của hệ điều hành? | [cau-3-1.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-1.mp3) | 01:10 |
+| **Câu 3.2** | Dịch vụ của hệ điều hành là gì? Trình bày những dịch vụ mà hệ điều hành cung cấp? Làm rõ về quá trình tải và chạy hệ điều hành khi mới khởi động? | [cau-3-2.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-2.mp3) | 01:53 |
+| **Câu 3.4** | Trình bày khái niệm dòng (thread) và mô hình đa dòng? Vấn đề sở hữu tài nguyên của tiến trình và dòng? Phân tích ưu điểm của mô hình đa dòng? | [cau-3-4.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-4.mp3) | 01:18 |
+| **Câu 3.5** | Phân tích các vấn đề cần quan tâm trong sử dụng và quản lý tiến trình đồng thời đối với 3 dạng tiến trình? | [cau-3-5.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-5.mp3) | 01:28 |
+| **Câu 3.6** | Trình bày giải thuật Peterson cho đoạn nguy hiểm? Phân tích ưu, nhược điểm? | [cau-3-6.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-6.mp3) | 02:19 |
+| **Câu 3.7** | Trình bày phương pháp phát hiện và xử lý bế tắc bằng cách sử dụng đồ thị? Phân tích ưu điểm so với phương pháp ngăn ngừa bế tắc? | [cau-3-7.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-7.mp3) | 02:10 |
+| **Câu 3.8** | Trình bày kỹ thuật tải trong quá trình thực hiện? Trình bày kỹ thuật liên kết động và thư viện dùng chung? Phân tích rõ ưu điểm mà từng phương pháp đem lại? | [cau-3-8.mp3](../../web/public/quiz-assets/he-dieu-hanh-audio/cau-3-8.mp3) | 01:24 |
